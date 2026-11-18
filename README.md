@@ -9,7 +9,32 @@ The AgentOS DEX gateway quotes the aggregators with the Executor as taker and
 recipient, and hands users a transaction that calls the Router. This README
 covers what you need to work on the contracts themselves.
 
-**Not deployed. Not audited.**
+**Deployed on Base and Robinhood Chain. Not audited.**
+
+## Deployments
+
+Deployed 2026-11-18 with `script/Deploy.s.sol`; every contract is verified on
+Etherscan. The Router and Executor sit at the same address on both chains.
+
+| Contract | Base (8453) | Robinhood Chain (4663) |
+|---|---|---|
+| `AgentOSRouter` (`AGGREGATOR_ROUTER`) | [`0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c`](https://basescan.org/address/0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c) | [`0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c`](https://robin.etherscan.io/address/0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c) |
+| `AgentOSExecutor` (`AGGREGATOR_EXECUTOR`) | [`0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6`](https://basescan.org/address/0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6) | [`0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6`](https://robin.etherscan.io/address/0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6) |
+| `AgentOSWrapAdapter` | [`0x46b4f62A68F2Ee289215735F19d4f0e09802Cf66`](https://basescan.org/address/0x46b4f62A68F2Ee289215735F19d4f0e09802Cf66) | [`0x4695326b3B2012b0BBF50843D97F1D5A325A912d`](https://robin.etherscan.io/address/0x4695326b3B2012b0BBF50843D97F1D5A325A912d) |
+
+Configuration at deploy, the same on both chains:
+
+| Setting | Value |
+|---|---|
+| Owner | Safe `0xA14c94Ff5dd3C5c645c9c32c12b512C17579334D` (2 of 3) |
+| Fee recipient | `0xdB79578522d2397341954831911b71712136282c` |
+| Fee | 20 bps |
+| Guardian | not set |
+| Sources | `0x` → AllowanceHolder `0x0000000000001fF3684f28c67538d4D072C22734`; `wrap` → that chain's `AgentOSWrapAdapter` |
+
+The constructor arguments the CREATE2 addresses are built from were the
+deployer `0x335d21a7627Ee4752E66F9b8f7BD49be102C82d8` as initial owner, the fee
+recipient above and 20 bps. A redeploy with other values lands elsewhere.
 
 ## Contracts
 
@@ -118,7 +143,26 @@ deploy, the verification and the fork tests use. `.env` is git-ignored.
    bytecode with the same salt first — the Router then exists at the expected
    address with you as owner.
 
-3. **Verify** all three contracts on the chain's explorer.
+3. **Verify** all three contracts on Etherscan. One `ETHERSCAN_API_KEY`
+   (Etherscan API v2) covers both chains.
+
+   On Base, adding `--verify --etherscan-api-key $ETHERSCAN_API_KEY` to the
+   broadcast verifies everything in the same run.
+
+   Foundry 1.5.1 has no Etherscan URL for Robinhood Chain, and its `custom`
+   verifier does not pass the key the way Etherscan expects. Verify each
+   contract on its own with the key in the URL:
+
+   ```bash
+   forge verify-contract --chain 4663 --verifier custom \
+     --verifier-url "https://api.etherscan.io/v2/api?chainid=4663&apikey=$ETHERSCAN_API_KEY" \
+     --verifier-api-key "$ETHERSCAN_API_KEY" --watch \
+     <address> src/AgentOSRouter.sol:AgentOSRouter \
+     --constructor-args $(cast abi-encode "f(address,address,uint16)" <owner> <fee recipient> <fee bps>)
+   ```
+
+   The Executor's constructor argument is the Router's address, the
+   adapter's is the chain's WETH.
 
 4. **Hand ownership to a Safe**: `transferOwnership(safe)` from the deployer,
    then `acceptOwnership()` from the Safe. Optionally `setGuardian(hot key)`.
