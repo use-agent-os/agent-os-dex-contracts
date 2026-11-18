@@ -23,6 +23,13 @@ import {AgentOSWrapAdapter} from "../src/AgentOSWrapAdapter.sol";
 ///   AGGREGATOR_FEE_RECIPIENT  where fees are sent.
 ///   AGGREGATOR_FEE_BPS        optional, default 20. At most 100.
 ///
+/// Safe to run again. Each step is skipped when its result is already on
+/// chain, so a run that stopped half way — or found that someone else had
+/// already deployed the same bytecode with the same salt, which anyone can do —
+/// picks up where things stand. A CREATE2 address is a hash of the code and
+/// its constructor arguments, so a contract found there is the one this script
+/// would have deployed.
+///
 /// Dry run (prints the addresses, sends nothing):
 ///   forge script script/Deploy.s.sol --rpc-url <rpc> --sender $AGGREGATOR_OWNER
 /// For real, add: --broadcast --account <keystore name>
@@ -52,24 +59,41 @@ contract Deploy is Script {
         require(ALLOWANCE_HOLDER.code.length != 0, "AllowanceHolder has no code on this chain");
         require(weth.code.length != 0, "WETH has no code on this chain");
 
+        address predictedRouter =
+            _predict(type(AgentOSRouter).creationCode, abi.encode(owner, feeRecipient, uint16(feeBps)));
+        address predictedAdapter = _predict(type(AgentOSWrapAdapter).creationCode, abi.encode(weth));
+
         vm.startBroadcast(owner);
 
-        router = new AgentOSRouter{salt: SALT}(owner, feeRecipient, uint16(feeBps));
+        if (predictedRouter.code.length == 0) {
+            router = new AgentOSRouter{salt: SALT}(owner, feeRecipient, uint16(feeBps));
+            require(address(router) == predictedRouter, "Router landed at an unexpected address");
+        } else {
+            router = AgentOSRouter(predictedRouter);
+            console2.log("Router already deployed, skipping");
+        }
         executor = router.executor();
 
         bytes4[] memory exec = new bytes4[](1);
         exec[0] = EXEC;
-        executor.addSource("0x", ALLOWANCE_HOLDER, ALLOWANCE_HOLDER, exec);
+        _addSourceOnce(executor, "0x", ALLOWANCE_HOLDER, exec);
 
         // The wrap source is the adapter, never WETH9 itself: WETH9's `withdraw`
         // spends its caller's balance with no allowance, which would let a
         // swapper unwrap anything the Executor held. The adapter's address
         // differs per chain (it takes that chain's WETH); nothing depends on it.
-        AgentOSWrapAdapter adapter = new AgentOSWrapAdapter{salt: SALT}(weth);
+        AgentOSWrapAdapter adapter;
+        if (predictedAdapter.code.length == 0) {
+            adapter = new AgentOSWrapAdapter{salt: SALT}(weth);
+            require(address(adapter) == predictedAdapter, "Adapter landed at an unexpected address");
+        } else {
+            adapter = AgentOSWrapAdapter(payable(predictedAdapter));
+            console2.log("Wrap adapter already deployed, skipping");
+        }
         bytes4[] memory wrap = new bytes4[](2);
         wrap[0] = DEPOSIT;
         wrap[1] = WITHDRAW;
-        executor.addSource("wrap", address(adapter), address(adapter), wrap);
+        _addSourceOnce(executor, "wrap", address(adapter), wrap);
 
         vm.stopBroadcast();
 
@@ -80,6 +104,32 @@ contract Deploy is Script {
         console2.log("owner              ", router.owner());
         console2.log("fee recipient      ", router.feeRecipient());
         console2.log("fee bps            ", router.feeBps());
+    }
+
+    /// Where the deterministic CREATE2 deployer puts `creationCode` built with
+    /// `args` under `SALT`.
+    function _predict(bytes memory creationCode, bytes memory args) internal pure returns (address) {
+        return vm.computeCreate2Address(SALT, hashInitCode(creationCode, args), CREATE2_FACTORY);
+    }
+
+    /// Registers `id` unless it is there already. An id that exists but points
+    /// somewhere else, or has been disabled or removed, is not this script's to
+    /// repair: it stops.
+    function _addSourceOnce(AgentOSExecutor executor, bytes32 id, address target, bytes4[] memory selectors) internal {
+        (address callTo, address approveTo, AgentOSExecutor.SourceStatus status) = executor.getSource(id);
+        if (status == AgentOSExecutor.SourceStatus.None) {
+            executor.addSource(id, target, target, selectors);
+            return;
+        }
+
+        require(
+            status == AgentOSExecutor.SourceStatus.Active && callTo == target && approveTo == target,
+            "source id already taken by a different or inactive entry"
+        );
+        for (uint256 i = 0; i < selectors.length; i++) {
+            require(executor.isSelectorAllowed(id, selectors[i]), "source id registered without an expected selector");
+        }
+        console2.log("Source already registered, skipping:", vm.toString(id));
     }
 
     function _weth() internal view returns (address) {

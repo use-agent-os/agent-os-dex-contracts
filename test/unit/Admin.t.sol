@@ -19,6 +19,8 @@ contract AdminTest is BaseTest {
     event FeeRecipientUpdated(address indexed previousRecipient, address indexed newRecipient);
     event SourceAdded(bytes32 indexed id, address callTo, address approveTo, bytes4[] selectors);
     event SourceRemoved(bytes32 indexed id);
+    event SourceDisabled(bytes32 indexed id);
+    event SourceEnabled(bytes32 indexed id);
 
     uint256 internal constant AMOUNT_IN = 1 ether;
     uint256 internal constant OUT = 2_500e6;
@@ -232,6 +234,29 @@ contract AdminTest is BaseTest {
         vm.stopPrank();
     }
 
+    function test_addSourceRejectsAnUnusableAllowanceTarget() public {
+        bytes4[] memory selectors = _mockSelectors();
+
+        vm.startPrank(owner);
+
+        vm.expectRevert(AgentOSExecutor.InvalidSource.selector);
+        executor.addSource("eoa", address(source), makeAddr("noCode"), selectors);
+
+        vm.expectRevert(AgentOSExecutor.InvalidSource.selector);
+        executor.addSource("router", address(source), address(router), selectors);
+
+        vm.expectRevert(AgentOSExecutor.InvalidSource.selector);
+        executor.addSource("self", address(source), address(executor), selectors);
+
+        // None of the rejected ids was spent, and zero still means "no allowance".
+        executor.addSource("eoa", address(source), address(0), selectors);
+        (, address approveTo, AgentOSExecutor.SourceStatus status) = executor.getSource("eoa");
+        assertEq(approveTo, address(0));
+        assertTrue(status == AgentOSExecutor.SourceStatus.Active);
+
+        vm.stopPrank();
+    }
+
     function test_ownerRemovesASource_andSwapsThroughItRevert() public {
         vm.expectEmit(address(executor));
         emit SourceRemoved(MOCK);
@@ -250,18 +275,109 @@ contract AdminTest is BaseTest {
         );
     }
 
-    function test_guardianRemovesASource() public {
+    function test_guardianDisablesASource_andSwapsThroughItRevert() public {
+        vm.expectEmit(address(executor));
+        emit SourceDisabled(MOCK);
         vm.prank(guardian);
+        executor.disableSource(MOCK);
+
+        (,, AgentOSExecutor.SourceStatus status) = executor.getSource(MOCK);
+        assertTrue(status == AgentOSExecutor.SourceStatus.Disabled);
+        assertFalse(executor.isSelectorAllowed(MOCK, MockSource.swap.selector));
+
+        _fund(tokenA, AMOUNT_IN);
+        vm.expectRevert(AgentOSExecutor.SourceNotActive.selector);
+        vm.prank(user);
+        router.swap(
+            _params(address(tokenA), address(tokenB), AMOUNT_IN, OUT),
+            _sourceCall(address(tokenA), _net(AMOUNT_IN), address(tokenB), OUT)
+        );
+    }
+
+    function test_ownerEnablesADisabledSource_unchanged() public {
+        vm.prank(guardian);
+        executor.disableSource(MOCK);
+
+        vm.expectEmit(address(executor));
+        emit SourceEnabled(MOCK);
+        vm.prank(owner);
+        executor.enableSource(MOCK);
+
+        (address callTo, address approveTo, AgentOSExecutor.SourceStatus status) = executor.getSource(MOCK);
+        assertEq(callTo, address(source));
+        assertEq(approveTo, address(source));
+        assertTrue(status == AgentOSExecutor.SourceStatus.Active);
+
+        _swapThrough(MOCK, _sourceCall(address(tokenA), _net(AMOUNT_IN), address(tokenB), OUT));
+    }
+
+    function test_onlyTheOwnerEnablesASource() public {
+        vm.prank(guardian);
+        executor.disableSource(MOCK);
+
+        vm.expectRevert(AgentOSExecutor.NotOwner.selector);
+        vm.prank(guardian);
+        executor.enableSource(MOCK);
+    }
+
+    function test_enableRejectsASourceThatIsNotDisabled() public {
+        vm.startPrank(owner);
+
+        vm.expectRevert(AgentOSExecutor.SourceNotDisabled.selector);
+        executor.enableSource(MOCK);
+
+        vm.expectRevert(AgentOSExecutor.SourceNotDisabled.selector);
+        executor.enableSource("nope");
+
+        executor.removeSource(MOCK);
+        vm.expectRevert(AgentOSExecutor.SourceNotDisabled.selector);
+        executor.enableSource(MOCK);
+
+        vm.stopPrank();
+    }
+
+    function test_disableRejectsASourceThatIsNotActive() public {
+        vm.startPrank(owner);
+        executor.disableSource(MOCK);
+
+        vm.expectRevert(AgentOSExecutor.SourceNotActive.selector);
+        executor.disableSource(MOCK);
+
+        vm.expectRevert(AgentOSExecutor.SourceNotActive.selector);
+        executor.disableSource("nope");
+        vm.stopPrank();
+    }
+
+    function test_strangersCannotDisableASource() public {
+        vm.expectRevert(AgentOSExecutor.NotGuardianOrOwner.selector);
+        vm.prank(stranger);
+        executor.disableSource(MOCK);
+    }
+
+    function test_guardianCannotRemoveASource() public {
+        vm.expectRevert(AgentOSExecutor.NotOwner.selector);
+        vm.prank(guardian);
+        executor.removeSource(MOCK);
+
+        vm.prank(guardian);
+        executor.disableSource(MOCK);
+
+        vm.expectRevert(AgentOSExecutor.NotOwner.selector);
+        vm.prank(guardian);
+        executor.removeSource(MOCK);
+    }
+
+    function test_ownerRemovesADisabledSource_forGood() public {
+        vm.startPrank(owner);
+        executor.disableSource(MOCK);
         executor.removeSource(MOCK);
 
         (,, AgentOSExecutor.SourceStatus status) = executor.getSource(MOCK);
         assertTrue(status == AgentOSExecutor.SourceStatus.Removed);
-    }
 
-    function test_strangersCannotRemoveASource() public {
-        vm.expectRevert(AgentOSExecutor.NotGuardianOrOwner.selector);
-        vm.prank(stranger);
-        executor.removeSource(MOCK);
+        vm.expectRevert(AgentOSExecutor.SourceNotDisabled.selector);
+        executor.enableSource(MOCK);
+        vm.stopPrank();
     }
 
     function test_aRemovedIdCanNeverBeReused() public {
