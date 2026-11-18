@@ -1,0 +1,31 @@
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+cache_path = "cache"
+libs = ["lib"]
+
+# Pinned on purpose. The Router and Executor are deployed through CREATE2 so
+# they land on the same address on every chain, and that address is a hash of
+# the initcode: a different compiler, EVM target, optimizer setting or metadata
+# hash is a different address.
+solc = "0.8.28"
+evm_version = "cancun"
+bytecode_hash = "none"
+cbor_metadata = false
+optimizer = true
+optimizer_runs = 10000
+
+[profile.default.fuzz]
+runs = 512
+
+[profile.default.invariant]
+runs = 128
+depth = 64
+fail_on_revert = false
+
+# Fork tests shell out to test/fork/quote.sh for a live 0x quote. `ffi` is on
+# for this profile only, so the default `forge test` never runs a subprocess.
+[profile.fork]
+ffi = true

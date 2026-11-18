@@ -1,0 +1,148 @@
+# agent-os-dex-contracts
+
+The on-chain layer of the AgentOS DEX gateway: users call **AgentOSRouter**,
+the Router takes the AgentOS fee in the sell token, and **AgentOSExecutor**
+runs an aggregator's calldata (0x first; more can be added without a
+redeploy).
+
+The AgentOS DEX gateway quotes the aggregators with the Executor as taker and
+recipient, and hands users a transaction that calls the Router. This README
+covers what you need to work on the contracts themselves.
+
+**Not deployed. Not audited.**
+
+## Contracts
+
+| Contract | Role |
+|---|---|
+| `src/AgentOSRouter.sol` | What users approve and call. Takes the fee, hands the rest to the Executor, and reverts unless the recipient's balance grew by at least `minAmountOut`. Only ever moves tokens with `transferFrom(msg.sender, …)`. Owns the fee, the fee recipient, the guardian and the pause switch. |
+| `src/AgentOSExecutor.sol` | The only contract that runs calldata it did not write. Holds no approvals, is callable only by the Router, and clears every allowance it grants before returning. Keeps the registry of aggregator sources. Deployed by the Router's constructor. |
+| `src/AgentOSWrapAdapter.sol` | The `wrap` source: WETH9 `deposit()` / `withdraw(uint256)`, with `withdraw` pulling by `transferFrom` so it can take only what was approved for that swap. |
+
+All three are immutable — no proxy, no upgrade.
+
+### What the owner can do
+
+| Change | Call | Who |
+|---|---|---|
+| Fee, 0–100 bps (hard cap) | `Router.setFee` | owner |
+| Fee recipient | `Router.setFeeRecipient` | owner |
+| Add an aggregator | `Executor.addSource(id, callTo, approveTo, selectors)` | owner |
+| Remove an aggregator | `Executor.removeSource(id)` | owner, guardian |
+| Pause / unpause swaps | `Router.pause` / `Router.unpause` | owner or guardian / owner |
+| Guardian | `Router.setGuardian` | owner |
+| Recover a stray balance | `Executor.rescue` | owner |
+| Ownership (two-step) | `Router.transferOwnership` → `acceptOwnership` | owner |
+
+The Executor has no owner of its own; it reads the Router's. A source id is
+written once: it can be removed, never edited or reused.
+
+### Two rules for registering a source
+
+Break either one and a swap that pays no fee becomes possible.
+
+1. **The payout address must be bound in the calldata.** The gateway quotes
+   each aggregator with the Executor as taker and recipient, so calldata
+   replayed outside the Router pays the Executor, not the replayer. An entry
+   point that pays `msg.sender` cannot be a source.
+2. **No registered selector may spend its caller's balance without an
+   allowance.** WETH9's `withdraw`, an ERC-4626 `redeem`, a token's own
+   `transfer` or `burn` all do. The Executor protects what it holds by
+   granting an allowance of exactly `amountIn` of the sell token; a function
+   that needs no allowance walks around that. Wrap such a function in an
+   adapter that pulls with `transferFrom`, as `AgentOSWrapAdapter` does.
+
+## Working on it
+
+Requires Foundry **1.5.1 or newer**: the fork tests execute the live 0x
+Settler, which uses Osaka opcodes that older releases cannot run.
+
+```bash
+git submodule update --init --recursive
+forge build
+forge test
+```
+
+`forge test` runs 70 unit tests and 7 invariants and needs no network. The 14
+fork tests skip unless an RPC is given:
+
+```bash
+FOUNDRY_PROFILE=fork \
+  FORK_RPC_8453=https://mainnet.base.org \
+  FORK_RPC_4663=https://rpc.mainnet.chain.robinhood.com \
+  forge test --match-path 'test/fork/*'
+```
+
+They swap through the contracts on a fork of each chain with a 0x quote
+fetched live for every swap by `test/fork/quote.sh` — from 0x directly when
+`ZEROX_API_KEY` is set, otherwise through the public gateway. The `fork`
+profile turns on `ffi` for that script; the default profile never runs a
+subprocess. 0x routes through third-party pools and some cannot run under
+forge on Robinhood Chain (an Arbitrum Orbit chain), so a swap that fails
+inside the route is re-quoted up to four times before it counts as a failure.
+
+`foundry.toml` pins the compiler, EVM target, optimizer and metadata settings
+on purpose. The Router is deployed through CREATE2, so its address is a hash
+of its bytecode; change any of them and the address changes.
+
+## Deploying
+
+Run this yourself, with your own key. Nothing here is automated.
+
+Copy `.env.example` to `.env` and fill it in; it lists every variable the
+deploy, the verification and the fork tests use. `.env` is git-ignored.
+
+1. **Dry run on each chain** — prints the addresses and sends nothing:
+
+   ```bash
+   AGGREGATOR_OWNER=<deployer EOA> AGGREGATOR_FEE_RECIPIENT=<address> \
+     forge script script/Deploy.s.sol --rpc-url <rpc> --sender <deployer EOA>
+   ```
+
+   The Router and Executor addresses must come out identical on every chain.
+   They depend on the salt, the bytecode and the three constructor arguments
+   (owner, fee recipient, fee), so use the same three everywhere.
+   `AGGREGATOR_FEE_BPS` is optional and defaults to 20.
+
+2. **Broadcast**: the same command plus `--broadcast --account <keystore>`.
+   The script deploys the Router (which deploys the Executor) and the wrap
+   adapter, then registers the `0x` and `wrap` sources. The broadcaster must
+   be `AGGREGATOR_OWNER`. The adapter's address differs per chain — it is
+   built around that chain's WETH — and nothing depends on it.
+
+   If someone has already deployed the same bytecode with the same salt, the
+   Router exists at the expected address with you as owner and the script's
+   `new` reverts; register the sources by hand.
+
+3. **Verify** all three contracts on the chain's explorer.
+
+4. **Hand ownership to a Safe**: `transferOwnership(safe)` from the deployer,
+   then `acceptOwnership()` from the Safe. Optionally `setGuardian(hot key)`.
+
+5. **Tell the gateway**: set `AGGREGATOR_ROUTER` and `AGGREGATOR_EXECUTOR`
+   there, then switch a chain on with `CONTRACT_MODE_CHAINS`.
+
+Chains wired into the script: Base (8453) and Robinhood Chain (4663). Both
+have 0x AllowanceHolder at `0x0000000000001fF3684f28c67538d4D072C22734` and
+the deterministic CREATE2 deployer at
+`0x4e59b44847b379578588920cA78FbF26c0B4956C`.
+
+## Known limits
+
+- Tokens that tax their own transfers revert in the Router (`InsufficientInput`);
+  the gateway routes them around it.
+- A fee recipient that cannot receive ETH, or is blacklisted by a token,
+  reverts the swaps that would pay it. `setFeeRecipient` fixes it.
+- A recipient or refund receiver that rejects ETH reverts its own swap.
+- A compromised guardian can remove sources, and a removed id is gone for good.
+- Nothing sent to the Router by mistake can be recovered; it has no rescue
+  function by design.
+- Tokens that revert on `approve(spender, 0)` cannot be sold through a source
+  that needs an allowance.
+- Below `10000 / feeBps` base units the fee rounds down to zero.
+- `Swapped` events are not proof of volume: anyone can emit one with a token
+  of their own making.
+
+## License
+
+[MIT](LICENSE)

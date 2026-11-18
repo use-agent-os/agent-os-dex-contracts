@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Unit and invariant tests. No network, no secrets.
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # forge-std and OpenZeppelin are git submodules under lib/.
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      # Pinned: the Router's address is a hash of its bytecode, and a toolchain
+      # that moves under us is a different address.
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
+
+      - run: forge fmt --check
+
+      - run: forge build --sizes
+
+      - run: forge test
+
+  # Real swaps against real 0x on a fork of each chain. Manual only: it needs
+  # RPC endpoints, it fetches live quotes, and a third-party pool misbehaving
+  # on a fork must not be able to turn the main job red.
+  fork:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
+
+      - name: Fork tests
+        env:
+          FOUNDRY_PROFILE: fork
+          FORK_RPC_8453: ${{ secrets.FORK_RPC_8453 }}
+          FORK_RPC_4663: ${{ secrets.FORK_RPC_4663 }}
+        run: forge test --match-path 'test/fork/*'

@@ -1,0 +1,8 @@
+out/
+cache/
+broadcast/
+
+# Local secrets. forge loads .env from the repo root on its own.
+.env
+.env.*
+!.env.example
