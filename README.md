@@ -177,8 +177,11 @@ the deterministic CREATE2 deployer at
 
 ## Known limits
 
-- Tokens that tax their own transfers revert in the Router (`InsufficientInput`);
-  the gateway routes them around it.
+- Tokens that tax every transfer revert in the Router when sold
+  (`InsufficientInput`); the gateway routes them around it. Bought, they work
+  when the aggregator pays the recipient directly, which the gateway asks for.
+  Tokens taxed only on the hop through the pool work in both directions: the
+  Router's own hops are plain transfers.
 - A fee recipient that cannot receive ETH, or is blacklisted by a token,
   reverts the swaps that would pay it. `setFeeRecipient` fixes it.
 - A recipient or refund receiver that rejects ETH reverts its own swap.
