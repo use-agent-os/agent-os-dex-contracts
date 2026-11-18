@@ -28,14 +28,16 @@ All three are immutable — no proxy, no upgrade.
 | Fee, 0–100 bps (hard cap) | `Router.setFee` | owner |
 | Fee recipient | `Router.setFeeRecipient` | owner |
 | Add an aggregator | `Executor.addSource(id, callTo, approveTo, selectors)` | owner |
-| Remove an aggregator | `Executor.removeSource(id)` | owner, guardian |
+| Switch an aggregator off / back on | `Executor.disableSource(id)` / `Executor.enableSource(id)` | owner or guardian / owner |
+| Remove an aggregator for good | `Executor.removeSource(id)` | owner |
 | Pause / unpause swaps | `Router.pause` / `Router.unpause` | owner or guardian / owner |
 | Guardian | `Router.setGuardian` | owner |
 | Recover a stray balance | `Executor.rescue` | owner |
 | Ownership (two-step) | `Router.transferOwnership` → `acceptOwnership` | owner |
 
 The Executor has no owner of its own; it reads the Router's. A source id is
-written once: it can be removed, never edited or reused.
+written once: it can be disabled and re-enabled, or removed for good, but
+never edited or reused.
 
 ### Two rules for registering a source
 
@@ -63,7 +65,7 @@ forge build
 forge test
 ```
 
-`forge test` runs 70 unit tests and 7 invariants and needs no network. The 14
+`forge test` runs 77 unit tests and 7 invariants and needs no network. The 14
 fork tests skip unless an RPC is given:
 
 ```bash
@@ -110,9 +112,11 @@ deploy, the verification and the fork tests use. `.env` is git-ignored.
    be `AGGREGATOR_OWNER`. The adapter's address differs per chain — it is
    built around that chain's WETH — and nothing depends on it.
 
-   If someone has already deployed the same bytecode with the same salt, the
-   Router exists at the expected address with you as owner and the script's
-   `new` reverts; register the sources by hand.
+   The script can be run again: it skips a contract that is already at its
+   expected address and a source that is already registered. That covers a
+   run that stopped half way, and someone else having deployed the same
+   bytecode with the same salt first — the Router then exists at the expected
+   address with you as owner.
 
 3. **Verify** all three contracts on the chain's explorer.
 
@@ -134,7 +138,9 @@ the deterministic CREATE2 deployer at
 - A fee recipient that cannot receive ETH, or is blacklisted by a token,
   reverts the swaps that would pay it. `setFeeRecipient` fixes it.
 - A recipient or refund receiver that rejects ETH reverts its own swap.
-- A compromised guardian can remove sources, and a removed id is gone for good.
+- A compromised guardian can pause swaps and disable sources until the owner
+  replaces it and turns them back on. It cannot remove a source; only the
+  owner can, and a removed id is gone for good.
 - Nothing sent to the Router by mistake can be recovered; it has no rescue
   function by design.
 - Tokens that revert on `approve(spender, 0)` cannot be sold through a source

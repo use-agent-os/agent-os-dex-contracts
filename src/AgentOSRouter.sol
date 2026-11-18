@@ -51,7 +51,7 @@ contract AgentOSRouter is Ownable2Step, Pausable, ReentrancyGuardTransient {
 
     address public feeRecipient;
     uint16 public feeBps;
-    /// May pause swaps and remove a source, and nothing else.
+    /// May pause swaps and disable a source, and nothing else.
     address public guardian;
 
     event Swapped(

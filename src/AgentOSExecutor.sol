@@ -42,7 +42,8 @@ contract AgentOSExecutor is ReentrancyGuardTransient {
     enum SourceStatus {
         None,
         Active,
-        Removed
+        Removed,
+        Disabled
     }
 
     /// One aggregator entry point. `approveTo` is the address that pulls the
@@ -64,6 +65,8 @@ contract AgentOSExecutor is ReentrancyGuardTransient {
 
     event SourceAdded(bytes32 indexed id, address callTo, address approveTo, bytes4[] selectors);
     event SourceRemoved(bytes32 indexed id);
+    event SourceDisabled(bytes32 indexed id);
+    event SourceEnabled(bytes32 indexed id);
     event Rescued(address indexed token, address indexed to, uint256 amount);
 
     error NotRouter();
@@ -71,6 +74,7 @@ contract AgentOSExecutor is ReentrancyGuardTransient {
     error NotGuardianOrOwner();
     error SourceExists();
     error SourceNotActive();
+    error SourceNotDisabled();
     error InvalidSource();
     error SelectorNotAllowed(bytes4 selector);
     error InsufficientInput();
@@ -95,15 +99,16 @@ contract AgentOSExecutor is ReentrancyGuardTransient {
     // Sources
     // ---------------------------------------------------------------------
 
-    /// @notice Registers an aggregator. An id is written once: it can be removed
-    /// but never edited or reused, so the meaning of an id the gateway already
-    /// trusts cannot change underneath it.
+    /// @notice Registers an aggregator. An id is written once: it can be
+    /// switched off and on again, or removed, but never edited or reused, so
+    /// the meaning of an id the gateway already trusts cannot change underneath
+    /// it.
     function addSource(bytes32 id, address callTo, address approveTo, bytes4[] calldata selectors) external onlyOwner {
         if (_sources[id].status != SourceStatus.None) revert SourceExists();
-        if (
-            id == bytes32(0) || selectors.length == 0 || callTo.code.length == 0 || callTo == router
-                || callTo == address(this)
-        ) revert InvalidSource();
+        if (id == bytes32(0) || selectors.length == 0 || !_isUsableTarget(callTo)) revert InvalidSource();
+        // A wrong allowance target makes a source that can never work, on an id
+        // that can never be given to the right one.
+        if (approveTo != address(0) && !_isUsableTarget(approveTo)) revert InvalidSource();
 
         _sources[id] = Source({callTo: callTo, approveTo: approveTo, status: SourceStatus.Active});
         for (uint256 i = 0; i < selectors.length; i++) {
@@ -113,12 +118,33 @@ contract AgentOSExecutor is ReentrancyGuardTransient {
         emit SourceAdded(id, callTo, approveTo, selectors);
     }
 
-    /// @notice Turns a source off for good. The guardian can do this too: it is
-    /// the fast response to a compromised aggregator.
-    function removeSource(bytes32 id) external {
+    /// @notice Turns a source off until the owner turns it back on. Open to
+    /// the guardian: it is the fast response to a compromised aggregator, and
+    /// because it can be undone, a guardian key that is itself compromised
+    /// cannot cost an id for good.
+    function disableSource(bytes32 id) external {
         IAgentOSRouterRoles roles = IAgentOSRouterRoles(router);
         if (msg.sender != roles.owner() && msg.sender != roles.guardian()) revert NotGuardianOrOwner();
         if (_sources[id].status != SourceStatus.Active) revert SourceNotActive();
+
+        _sources[id].status = SourceStatus.Disabled;
+
+        emit SourceDisabled(id);
+    }
+
+    /// @notice Turns a disabled source back on, exactly as it was registered.
+    function enableSource(bytes32 id) external onlyOwner {
+        if (_sources[id].status != SourceStatus.Disabled) revert SourceNotDisabled();
+
+        _sources[id].status = SourceStatus.Active;
+
+        emit SourceEnabled(id);
+    }
+
+    /// @notice Turns a source off for good, whether it is active or disabled.
+    function removeSource(bytes32 id) external onlyOwner {
+        SourceStatus status = _sources[id].status;
+        if (status != SourceStatus.Active && status != SourceStatus.Disabled) revert SourceNotActive();
 
         _sources[id].status = SourceStatus.Removed;
 
@@ -201,6 +227,11 @@ contract AgentOSExecutor is ReentrancyGuardTransient {
     // ---------------------------------------------------------------------
     // Internals
     // ---------------------------------------------------------------------
+
+    /// A contract, and neither of the two that make up this system.
+    function _isUsableTarget(address target) private view returns (bool) {
+        return target.code.length != 0 && target != router && target != address(this);
+    }
 
     function _activeSource(bytes32 sourceId, bytes calldata callData) private view returns (Source memory source) {
         source = _sources[sourceId];
