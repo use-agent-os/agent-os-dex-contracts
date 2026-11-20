@@ -30,7 +30,7 @@ Configuration at deploy, the same on both chains:
 | Fee recipient | `0xdB79578522d2397341954831911b71712136282c` |
 | Fee | 20 bps |
 | Guardian | not set |
-| Sources | `0x` → AllowanceHolder `0x0000000000001fF3684f28c67538d4D072C22734`; `wrap` → that chain's `AgentOSWrapAdapter` |
+| Sources | `0x` → AllowanceHolder `0x0000000000001fF3684f28c67538d4D072C22734`; `wrap` → that chain's `AgentOSWrapAdapter`; `uniswap` and `uniswap-native`, added 2026-11-20 (see [Uniswap](#uniswap)) |
 
 The constructor arguments the CREATE2 addresses are built from were the
 deployer `0x335d21a7627Ee4752E66F9b8f7BD49be102C82d8` as initial owner, the fee
@@ -79,6 +79,31 @@ Break either one and a swap that pays no fee becomes possible.
    that needs no allowance walks around that. Wrap such a function in an
    adapter that pulls with `transferFrom`, as `AgentOSWrapAdapter` does.
 
+### Uniswap
+
+Registered by the Safe on both chains on 2026-11-20. The Uniswap Trading API,
+asked for its approve-then-swap flow (`x-permit2-disabled: true`), answers
+with one of two entry points, so Uniswap is two sources:
+
+| Source id | `callTo` | `approveTo` | Selector | Used for |
+|---|---|---|---|---|
+| `uniswap` | SwapProxy `0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9` | the same | `0x2894adf9` `execute(address,address,uint256,bytes,bytes[],uint256)` | selling an ERC-20 |
+| `uniswap-native` | that chain's Universal Router | none (`address(0)`) | `0x3593564c` `execute(bytes,bytes[],uint256)` | selling the native coin |
+
+SwapProxy is at the same address on both chains. The Universal Router is not:
+`0xd6145b2D3F379919E8CdEda7B97e37c4b2Ca9c40` on Base,
+`0x204FAca1764B154221e35c0d20aBb3c525710498` on Robinhood Chain.
+
+Against the two rules above: Uniswap writes the swapper's address into the
+calldata as the recipient on both entry points, so a replay pays the Executor;
+SwapProxy takes its caller's tokens with `transferFrom` and has no other
+function; and the Universal Router can take a caller's tokens only through
+Permit2, which the Executor never approves and cannot sign for.
+`test/fork/UniswapFork.t.sol` runs each of these against the live contracts.
+
+`script/safe/` holds the Safe Transaction Builder batch that registered both
+sources on each chain.
+
 ## Working on it
 
 Requires Foundry **1.5.1 or newer**: the fork tests execute the live 0x
@@ -90,23 +115,34 @@ forge build
 forge test
 ```
 
-`forge test` runs 77 unit tests and 7 invariants and needs no network. The 14
+`forge test` runs 77 unit tests and 7 invariants and needs no network. The 29
 fork tests skip unless an RPC is given:
 
 ```bash
 FOUNDRY_PROFILE=fork \
   FORK_RPC_8453=https://mainnet.base.org \
   FORK_RPC_4663=https://rpc.mainnet.chain.robinhood.com \
+  UNISWAP_API_KEY=<key> \
   forge test --match-path 'test/fork/*'
 ```
 
-They swap through the contracts on a fork of each chain with a 0x quote
-fetched live for every swap by `test/fork/quote.sh` — from 0x directly when
-`ZEROX_API_KEY` is set, otherwise through the public gateway. The `fork`
-profile turns on `ffi` for that script; the default profile never runs a
-subprocess. 0x routes through third-party pools and some cannot run under
+They swap through the contracts on a fork of each chain with a quote fetched
+live for every swap. The `fork` profile turns on `ffi` for the two scripts
+that fetch them; the default profile never runs a subprocess.
+
+- `test/fork/ZeroExFork.t.sol` (14 tests) quotes 0x with `test/fork/quote.sh`
+  — from 0x directly when `ZEROX_API_KEY` is set, otherwise through the public
+  gateway.
+- `test/fork/UniswapFork.t.sol` (15 tests) quotes the Uniswap Trading API with
+  `test/fork/uniswap-quote.sh` and skips without `UNISWAP_API_KEY`. It
+  registers Uniswap the way it has to be registered on-chain, as two sources
+  (see [Uniswap](#uniswap)), and on Robinhood Chain also buys and sells a
+  stock token, which 0x does not trade.
+
+Both aggregators route through third-party pools and some cannot run under
 forge on Robinhood Chain (an Arbitrum Orbit chain), so a swap that fails
-inside the route is re-quoted up to four times before it counts as a failure.
+inside the route is re-quoted up to four times before it counts as a failure;
+the Uniswap tests ask for v2 and v3 pools only on the later attempts.
 
 `foundry.toml` pins the compiler, EVM target, optimizer and metadata settings
 on purpose. The Router is deployed through CREATE2, so its address is a hash

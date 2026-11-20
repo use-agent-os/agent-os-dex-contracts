@@ -32,9 +32,9 @@ jobs:
 
       - run: forge test
 
-  # Real swaps against real 0x on a fork of each chain. Manual only: it needs
-  # RPC endpoints, it fetches live quotes, and a third-party pool misbehaving
-  # on a fork must not be able to turn the main job red.
+  # Real swaps against real 0x and Uniswap on a fork of each chain. Manual
+  # only: it needs RPC endpoints, it fetches live quotes, and a third-party
+  # pool misbehaving on a fork must not be able to turn the main job red.
   fork:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -52,4 +52,6 @@ jobs:
           FOUNDRY_PROFILE: fork
           FORK_RPC_8453: ${{ secrets.FORK_RPC_8453 }}
           FORK_RPC_4663: ${{ secrets.FORK_RPC_4663 }}
+          # Without it the Uniswap fork tests skip.
+          UNISWAP_API_KEY: ${{ secrets.UNISWAP_API_KEY }}
         run: forge test --match-path 'test/fork/*'
