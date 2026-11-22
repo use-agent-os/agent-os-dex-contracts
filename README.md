@@ -9,20 +9,21 @@ The AgentOS DEX gateway quotes the aggregators with the Executor as taker and
 recipient, and hands users a transaction that calls the Router. This README
 covers what you need to work on the contracts themselves.
 
-**Deployed on Base and Robinhood Chain. Not audited.**
+**Deployed on Base, Robinhood Chain and Arbitrum One. Not audited.**
 
 ## Deployments
 
-Deployed 2026-11-18 with `script/Deploy.s.sol`; every contract is verified on
-Etherscan. The Router and Executor sit at the same address on both chains.
+Deployed with `script/Deploy.s.sol`, on Base and Robinhood Chain on 2026-11-18
+and on Arbitrum One on 2026-11-22; every contract is verified on Etherscan. The
+Router and Executor sit at the same address on every chain.
 
-| Contract | Base (8453) | Robinhood Chain (4663) |
-|---|---|---|
-| `AgentOSRouter` (`AGGREGATOR_ROUTER`) | [`0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c`](https://basescan.org/address/0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c) | [`0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c`](https://robin.etherscan.io/address/0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c) |
-| `AgentOSExecutor` (`AGGREGATOR_EXECUTOR`) | [`0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6`](https://basescan.org/address/0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6) | [`0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6`](https://robin.etherscan.io/address/0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6) |
-| `AgentOSWrapAdapter` | [`0x46b4f62A68F2Ee289215735F19d4f0e09802Cf66`](https://basescan.org/address/0x46b4f62A68F2Ee289215735F19d4f0e09802Cf66) | [`0x4695326b3B2012b0BBF50843D97F1D5A325A912d`](https://robin.etherscan.io/address/0x4695326b3B2012b0BBF50843D97F1D5A325A912d) |
+| Contract | Base (8453) | Robinhood Chain (4663) | Arbitrum One (42161) |
+|---|---|---|---|
+| `AgentOSRouter` (`AGGREGATOR_ROUTER`) | [`0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c`](https://basescan.org/address/0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c) | [`0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c`](https://robin.etherscan.io/address/0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c) | [`0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c`](https://arbiscan.io/address/0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c) |
+| `AgentOSExecutor` (`AGGREGATOR_EXECUTOR`) | [`0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6`](https://basescan.org/address/0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6) | [`0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6`](https://robin.etherscan.io/address/0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6) | [`0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6`](https://arbiscan.io/address/0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6) |
+| `AgentOSWrapAdapter` | [`0x46b4f62A68F2Ee289215735F19d4f0e09802Cf66`](https://basescan.org/address/0x46b4f62A68F2Ee289215735F19d4f0e09802Cf66) | [`0x4695326b3B2012b0BBF50843D97F1D5A325A912d`](https://robin.etherscan.io/address/0x4695326b3B2012b0BBF50843D97F1D5A325A912d) | [`0xf11543B7EE487FC13327cBE7a4bA0b7204Af26fE`](https://arbiscan.io/address/0xf11543B7EE487FC13327cBE7a4bA0b7204Af26fE) |
 
-Configuration at deploy, the same on both chains:
+Configuration at deploy, the same on every chain:
 
 | Setting | Value |
 |---|---|
@@ -30,7 +31,7 @@ Configuration at deploy, the same on both chains:
 | Fee recipient | `0xdB79578522d2397341954831911b71712136282c` |
 | Fee | 20 bps |
 | Guardian | not set |
-| Sources | `0x` → AllowanceHolder `0x0000000000001fF3684f28c67538d4D072C22734`; `wrap` → that chain's `AgentOSWrapAdapter`; `uniswap` and `uniswap-native`, added 2026-11-20 (see [Uniswap](#uniswap)); `okx`, added 2026-11-22 (see [OKX](#okx)) |
+| Sources | `0x` → AllowanceHolder `0x0000000000001fF3684f28c67538d4D072C22734`; `wrap` → that chain's `AgentOSWrapAdapter`; `uniswap` and `uniswap-native`, added 2026-11-20 (see [Uniswap](#uniswap)); `okx`, added 2026-11-22 (see [OKX](#okx)). On Arbitrum One all five were registered on 2026-11-22 |
 
 The constructor arguments the CREATE2 addresses are built from were the
 deployer `0x335d21a7627Ee4752E66F9b8f7BD49be102C82d8` as initial owner, the fee
@@ -81,7 +82,8 @@ Break either one and a swap that pays no fee becomes possible.
 
 ### Uniswap
 
-Registered by the Safe on both chains on 2026-11-20. The Uniswap Trading API,
+Registered by the Safe on Base and Robinhood Chain on 2026-11-20, and on
+Arbitrum One on 2026-11-22. The Uniswap Trading API,
 asked for its approve-then-swap flow (`x-permit2-disabled: true`), answers
 with one of two entry points, so Uniswap is two sources:
 
@@ -90,9 +92,12 @@ with one of two entry points, so Uniswap is two sources:
 | `uniswap` | SwapProxy `0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9` | the same | `0x2894adf9` `execute(address,address,uint256,bytes,bytes[],uint256)` | selling an ERC-20 |
 | `uniswap-native` | that chain's Universal Router | none (`address(0)`) | `0x3593564c` `execute(bytes,bytes[],uint256)` | selling the native coin |
 
-SwapProxy is at the same address on both chains. The Universal Router is not:
+SwapProxy is at the same address on every chain. The Universal Router is not:
 `0xd6145b2D3F379919E8CdEda7B97e37c4b2Ca9c40` on Base,
-`0x204FAca1764B154221e35c0d20aBb3c525710498` on Robinhood Chain.
+`0x204FAca1764B154221e35c0d20aBb3c525710498` on Robinhood Chain,
+`0x2d01411773c8C24805306E89A41F7855C3c4Fe65` on Arbitrum One (what the Trading
+API named as `swap.to` of a native sell on 2026-11-22, registered by the Safe
+the same day).
 
 Against the two rules above: Uniswap writes the swapper's address into the
 calldata as the recipient on both entry points, so a replay pays the Executor;
@@ -106,23 +111,23 @@ that registered both sources on each chain.
 
 ### OKX
 
-Registered by the Safe on both chains on 2026-11-22, with
+Registered by the Safe on all three chains on 2026-11-22, with
 `script/safe/add-okx-source.*.json` (the Safe Transaction Builder batch for
 each chain; on Robinhood Chain in
 `0xf69d67560c6b92053eb9890bf92a0960249af8a2a853a304658587d8a7e9f272`). Read
-back from `Executor.getSource("okx")` on both: active, `dagSwapTo` allowed,
+back from `Executor.getSource("okx")` on all three: active, `dagSwapTo` allowed,
 `dagSwapByOrderId` not. OKX is one source per chain:
 
 | Source id | `callTo` | `approveTo` | Selector |
 |---|---|---|---|
 | `okx` | that chain's OKX DexRouter | that chain's OKX TokenApprove | `0x0c307f76` `dagSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),(address[],address[],uint256[],bytes[],uint256)[])` |
 
-| | Base (8453) | Robinhood Chain (4663) |
-|---|---|---|
-| DexRouter | `0x67d03631FE51B741C0C00c4E16eb662AC84381df` | `0x6e2A35A7AD683cF634D91492d73bb7FF774c6919` |
-| TokenApprove | `0x57df6092665eb6058DE53939612413ff4B09114E` | `0x42170295F1173c9e5874ea9d00c6d137E1a4f53d` |
+| | Base (8453) | Robinhood Chain (4663) | Arbitrum One (42161) |
+|---|---|---|---|
+| DexRouter | `0x67d03631FE51B741C0C00c4E16eb662AC84381df` | `0x6e2A35A7AD683cF634D91492d73bb7FF774c6919` | `0x09f94b5Fc68e227C323A6FbaE3Bd98C97fD8c849` |
+| TokenApprove | `0x57df6092665eb6058DE53939612413ff4B09114E` | `0x42170295F1173c9e5874ea9d00c6d137E1a4f53d` | `0x70cBb871E8f30Fc8Ce23609E9E0Ea87B6b222F58` |
 
-Both are what OKX's API named on 2026-11-22: the router is `tx.to` of
+All are what OKX's API named on 2026-11-22: the router is `tx.to` of
 `/api/v6/dex/aggregator/swap`, the allowance target is
 `dexTokenApproveAddress` of `/api/v6/dex/aggregator/supported/chain`. The
 router pulls the input through TokenApprove, so the allowance goes there and
@@ -147,6 +152,12 @@ TokenApprove's `transferFrom` (or through Permit2, which the Executor never
 approves), so what it can reach is the allowance of that swap.
 `test/fork/OkxFork.t.sol` runs each of these against the live contracts.
 
+OKX's router has other entry points, and the API picks one per route. On
+Arbitrum One it was seen answering a single-pool swap with `uniswapV3SwapTo`
+(`0x0d5f0e3b`) instead of `dagSwapTo`. That selector is not registered on any
+chain: the gateway does not wrap such an answer, and the swap is served by
+another source.
+
 The DexRouter is not a proxy: a new OKX router is a new address. When OKX
 replaces one, its API starts naming the new address, the gateway stops
 wrapping OKX answers on that chain (it checks `tx.to` against the router
@@ -165,13 +176,14 @@ forge build
 forge test
 ```
 
-`forge test` runs 77 unit tests and 7 invariants and needs no network. The 43
+`forge test` runs 77 unit tests and 7 invariants and needs no network. The 64
 fork tests skip unless an RPC is given:
 
 ```bash
 FOUNDRY_PROFILE=fork \
   FORK_RPC_8453=https://mainnet.base.org \
   FORK_RPC_4663=https://rpc.mainnet.chain.robinhood.com \
+  FORK_RPC_42161=https://arb1.arbitrum.io/rpc \
   UNISWAP_API_KEY=<key> \
   OKX_API_KEY=<key> OKX_API_SECRET=<secret> OKX_API_PASSPHRASE=<passphrase> \
   forge test --match-path 'test/fork/*'
@@ -181,15 +193,15 @@ They swap through the contracts on a fork of each chain with a quote fetched
 live for every swap. The `fork` profile turns on `ffi` for the three scripts
 that fetch them; the default profile never runs a subprocess.
 
-- `test/fork/ZeroExFork.t.sol` (14 tests) quotes 0x with `test/fork/quote.sh`
+- `test/fork/ZeroExFork.t.sol` (21 tests) quotes 0x with `test/fork/quote.sh`
   — from 0x directly when `ZEROX_API_KEY` is set, otherwise through the public
   gateway.
-- `test/fork/UniswapFork.t.sol` (15 tests) quotes the Uniswap Trading API with
+- `test/fork/UniswapFork.t.sol` (22 tests) quotes the Uniswap Trading API with
   `test/fork/uniswap-quote.sh` and skips without `UNISWAP_API_KEY`. It
   registers Uniswap the way it has to be registered on-chain, as two sources
   (see [Uniswap](#uniswap)), and on Robinhood Chain also buys and sells a
   stock token, which 0x does not trade.
-- `test/fork/OkxFork.t.sol` (14 tests) asks the OKX DEX API for a swap with
+- `test/fork/OkxFork.t.sol` (21 tests) asks the OKX DEX API for a swap with
   `test/fork/okx-quote.sh` and skips without the three `OKX_API_*`
   credentials. It registers OKX the way the Safe batch does (see
   [OKX](#okx)) and checks every answer the way the gateway does before
@@ -237,10 +249,11 @@ deploy, the verification and the fork tests use. `.env` is git-ignored.
    address with you as owner.
 
 3. **Verify** all three contracts on Etherscan. One `ETHERSCAN_API_KEY`
-   (Etherscan API v2) covers both chains.
+   (Etherscan API v2) covers every chain here.
 
-   On Base, adding `--verify --etherscan-api-key $ETHERSCAN_API_KEY` to the
-   broadcast verifies everything in the same run.
+   On Base and Arbitrum One, adding
+   `--verify --etherscan-api-key $ETHERSCAN_API_KEY` to the broadcast verifies
+   everything in the same run.
 
    Foundry 1.5.1 has no Etherscan URL for Robinhood Chain, and its `custom`
    verifier does not pass the key the way Etherscan expects. Verify each
@@ -263,10 +276,42 @@ deploy, the verification and the fork tests use. `.env` is git-ignored.
 5. **Tell the gateway**: set `AGGREGATOR_ROUTER` and `AGGREGATOR_EXECUTOR`
    there, then switch a chain on with `CONTRACT_MODE_CHAINS`.
 
-Chains wired into the script: Base (8453) and Robinhood Chain (4663). Both
-have 0x AllowanceHolder at `0x0000000000001fF3684f28c67538d4D072C22734` and
-the deterministic CREATE2 deployer at
-`0x4e59b44847b379578588920cA78FbF26c0B4956C`.
+Chains wired into the script: Base (8453), Robinhood Chain (4663) and Arbitrum
+One (42161). All three have 0x AllowanceHolder at
+`0x0000000000001fF3684f28c67538d4D072C22734` and the deterministic CREATE2
+deployer at `0x4e59b44847b379578588920cA78FbF26c0B4956C`.
+
+### Arbitrum One (42161)
+
+Deployed 2026-11-22, the same five steps as above:
+
+| Step | Transaction |
+|---|---|
+| Router and Executor (block 526461217) | `0xcf05fb8c13b16b0de2d3fa6dad3829864d9777e594101df18740bb1ce426e91e` |
+| `0x` source | `0x28b8d23fdf715188495a0954d008941e1e5c5a4890cec6bad0a9e0a445a04990` |
+| Wrap adapter | `0xf3c4cdaa3f556d4c640ea675585cfcdbe92b76007d1f48e77b1f24eac65e4bdf` |
+| `wrap` source | `0x1431861d10d18f23c0c4f10cdc40ce0069cafb67ec164fe8475a1f2726593f47` |
+| `transferOwnership` to the Safe | `0x7090916050168017207ed6b7d3ddeea62fa23a4e115c4d5167c0aa9c10790de0` |
+
+The Safe then called `acceptOwnership()` on the Router and ran the two
+Transaction Builder batches kept in `script/safe/`:
+`add-uniswap-sources.arbitrum.42161.json` and
+`add-okx-source.arbitrum.42161.json`.
+
+Read back the same day: the owner is the Safe, no owner is pending, all five
+sources are active with exactly the selectors listed above, and a 1 ETH to USDC
+swap simulated through the live Router with a live quote returned the quoted
+amount through both `uniswap-native` and `okx`.
+
+To read it back again:
+
+```bash
+cast call 0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c "owner()(address)" --rpc-url $RPC_URL_42161
+for id in 0x wrap uniswap uniswap-native okx; do
+  cast call 0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6 "getSource(bytes32)(address,address,uint8)" \
+    $(cast format-bytes32-string $id) --rpc-url $RPC_URL_42161
+done
+```
 
 ## Known limits
 

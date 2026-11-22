@@ -51,7 +51,7 @@ contract SinkRouter {
 ///                     value and needs no allowance.
 ///
 /// Skipped unless the chain's RPC env var and UNISWAP_API_KEY are set. Run with:
-///   FOUNDRY_PROFILE=fork FORK_RPC_8453=... FORK_RPC_4663=... UNISWAP_API_KEY=... \
+///   FOUNDRY_PROFILE=fork FORK_RPC_8453=... FORK_RPC_4663=... FORK_RPC_42161=... UNISWAP_API_KEY=... \
 ///     forge test --match-path 'test/fork/UniswapFork.t.sol'
 abstract contract UniswapForkTest is Test {
     address internal constant NATIVE = 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE;
@@ -486,5 +486,24 @@ contract RobinhoodUniswapForkTest is UniswapForkTest {
 
         uint256 stableOut = _swapThroughUniswap(NVDA, _stable(), stockOut);
         assertGt(stableOut, 0);
+    }
+}
+
+contract ArbitrumUniswapForkTest is UniswapForkTest {
+    function _chainId() internal pure override returns (uint256) {
+        return 42161;
+    }
+
+    function _weth() internal pure override returns (address) {
+        return 0x82aF49447D8a07e3bd95BD0d56f35241523fBab1;
+    }
+
+    /// Native Circle USDC, not the bridged USDC.e.
+    function _stable() internal pure override returns (address) {
+        return 0xaf88d065e77c8cC2239327C5EDb3A432268e5831;
+    }
+
+    function _universalRouter() internal pure override returns (address) {
+        return 0x2d01411773c8C24805306E89A41F7855C3c4Fe65;
     }
 }

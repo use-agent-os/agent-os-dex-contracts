@@ -49,7 +49,7 @@ contract Thief {
 /// every few weeks.
 ///
 /// Skipped unless the chain's RPC env var is set. Run with:
-///   FOUNDRY_PROFILE=fork FORK_RPC_8453=... FORK_RPC_4663=... forge test --match-path 'test/fork/*'
+///   FOUNDRY_PROFILE=fork FORK_RPC_8453=... FORK_RPC_4663=... FORK_RPC_42161=... forge test --match-path 'test/fork/*'
 abstract contract ZeroExForkTest is Test {
     address internal constant NATIVE = 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE;
     address internal constant ALLOWANCE_HOLDER = 0x0000000000001fF3684f28c67538d4D072C22734;
@@ -423,5 +423,20 @@ contract RobinhoodForkTest is ZeroExForkTest {
     /// USDG, the only stable on the chain.
     function _stable() internal pure override returns (address) {
         return 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168;
+    }
+}
+
+contract ArbitrumForkTest is ZeroExForkTest {
+    function _chainId() internal pure override returns (uint256) {
+        return 42161;
+    }
+
+    function _weth() internal pure override returns (address) {
+        return 0x82aF49447D8a07e3bd95BD0d56f35241523fBab1;
+    }
+
+    /// Native Circle USDC, not the bridged USDC.e.
+    function _stable() internal pure override returns (address) {
+        return 0xaf88d065e77c8cC2239327C5EDb3A432268e5831;
     }
 }

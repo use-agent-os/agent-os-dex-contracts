@@ -1,0 +1,89 @@
+{
+  "version": "1.0",
+  "chainId": "42161",
+  "createdAt": 1795333808860,
+  "meta": {
+    "name": "AgentOS Executor: add Uniswap sources (Arbitrum One)",
+    "description": "Registers the uniswap (SwapProxy) and uniswap-native (Universal Router) sources on AgentOSExecutor on Arbitrum One. A source id is written once and can never be edited or reused.",
+    "txBuilderVersion": "1.18.0",
+    "createdFromSafeAddress": "0xA14c94Ff5dd3C5c645c9c32c12b512C17579334D",
+    "createdFromOwnerAddress": "",
+    "checksum": "0xa220acf0581d95eda4dae3374b9992d7758f749c05acd202130f4b6b01893862"
+  },
+  "transactions": [
+    {
+      "to": "0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6",
+      "value": "0",
+      "data": "0x44fdf420756e69737761700000000000000000000000000000000000000000000000000000000000000000000000000002e5be68d46dac0b524905bff209cf47ee6db2a900000000000000000000000002e5be68d46dac0b524905bff209cf47ee6db2a9000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000012894adf900000000000000000000000000000000000000000000000000000000",
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "id",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "address",
+            "name": "callTo",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "approveTo",
+            "type": "address"
+          },
+          {
+            "internalType": "bytes4[]",
+            "name": "selectors",
+            "type": "bytes4[]"
+          }
+        ],
+        "name": "addSource",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "id": "0x756e697377617000000000000000000000000000000000000000000000000000",
+        "callTo": "0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9",
+        "approveTo": "0x02E5be68D46DAc0B524905bfF209cf47EE6dB2a9",
+        "selectors": "[\"0x2894adf9\"]"
+      }
+    },
+    {
+      "to": "0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6",
+      "value": "0",
+      "data": "0x44fdf420756e69737761702d6e61746976650000000000000000000000000000000000000000000000000000000000002d01411773c8c24805306e89a41f7855c3c4fe650000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000013593564c00000000000000000000000000000000000000000000000000000000",
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "id",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "address",
+            "name": "callTo",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "approveTo",
+            "type": "address"
+          },
+          {
+            "internalType": "bytes4[]",
+            "name": "selectors",
+            "type": "bytes4[]"
+          }
+        ],
+        "name": "addSource",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "id": "0x756e69737761702d6e6174697665000000000000000000000000000000000000",
+        "callTo": "0x2d01411773c8C24805306E89A41F7855C3c4Fe65",
+        "approveTo": "0x0000000000000000000000000000000000000000",
+        "selectors": "[\"0x3593564c\"]"
+      }
+    }
+  ]
+}

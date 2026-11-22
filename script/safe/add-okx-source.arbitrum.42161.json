@@ -1,0 +1,52 @@
+{
+  "version": "1.0",
+  "chainId": "42161",
+  "createdAt": 1795333808876,
+  "meta": {
+    "name": "AgentOS Executor: add OKX source (Arbitrum One)",
+    "description": "Registers the okx source (OKX DexRouter, dagSwapTo only; allowance to OKX TokenApprove) on AgentOSExecutor on Arbitrum One. A source id is written once and can never be edited or reused.",
+    "txBuilderVersion": "1.18.0",
+    "createdFromSafeAddress": "0xA14c94Ff5dd3C5c645c9c32c12b512C17579334D",
+    "createdFromOwnerAddress": "",
+    "checksum": "0x7a311fc4d79c050509752e5c8220ab40a60538cb7b0c0d2eccf0d31ed16c257d"
+  },
+  "transactions": [
+    {
+      "to": "0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6",
+      "value": "0",
+      "data": "0x44fdf4206f6b78000000000000000000000000000000000000000000000000000000000000000000000000000000000009f94b5fc68e227c323a6fbae3bd98c97fd8c84900000000000000000000000070cbb871e8f30fc8ce23609e9e0ea87b6b222f58000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000010c307f7600000000000000000000000000000000000000000000000000000000",
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "id",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "address",
+            "name": "callTo",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "approveTo",
+            "type": "address"
+          },
+          {
+            "internalType": "bytes4[]",
+            "name": "selectors",
+            "type": "bytes4[]"
+          }
+        ],
+        "name": "addSource",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "id": "0x6f6b780000000000000000000000000000000000000000000000000000000000",
+        "callTo": "0x09f94b5Fc68e227C323A6FbaE3Bd98C97fD8c849",
+        "approveTo": "0x70cBb871E8f30Fc8Ce23609E9E0Ea87B6b222F58",
+        "selectors": "[\"0x0c307f76\"]"
+      }
+    }
+  ]
+}
