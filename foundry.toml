@@ -25,8 +25,8 @@ runs = 128
 depth = 64
 fail_on_revert = false
 
-# Fork tests shell out to test/fork/quote.sh and test/fork/uniswap-quote.sh for
-# a live quote. `ffi` is on for this profile only, so the default `forge test`
-# never runs a subprocess.
+# Fork tests shell out to test/fork/quote.sh, test/fork/uniswap-quote.sh and
+# test/fork/okx-quote.sh for a live quote. `ffi` is on for this profile only,
+# so the default `forge test` never runs a subprocess.
 [profile.fork]
 ffi = true

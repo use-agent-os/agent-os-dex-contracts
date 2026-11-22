@@ -30,7 +30,7 @@ Configuration at deploy, the same on both chains:
 | Fee recipient | `0xdB79578522d2397341954831911b71712136282c` |
 | Fee | 20 bps |
 | Guardian | not set |
-| Sources | `0x` → AllowanceHolder `0x0000000000001fF3684f28c67538d4D072C22734`; `wrap` → that chain's `AgentOSWrapAdapter`; `uniswap` and `uniswap-native`, added 2026-11-20 (see [Uniswap](#uniswap)) |
+| Sources | `0x` → AllowanceHolder `0x0000000000001fF3684f28c67538d4D072C22734`; `wrap` → that chain's `AgentOSWrapAdapter`; `uniswap` and `uniswap-native`, added 2026-11-20 (see [Uniswap](#uniswap)); `okx`, added 2026-11-22 (see [OKX](#okx)) |
 
 The constructor arguments the CREATE2 addresses are built from were the
 deployer `0x335d21a7627Ee4752E66F9b8f7BD49be102C82d8` as initial owner, the fee
@@ -101,8 +101,58 @@ function; and the Universal Router can take a caller's tokens only through
 Permit2, which the Executor never approves and cannot sign for.
 `test/fork/UniswapFork.t.sol` runs each of these against the live contracts.
 
-`script/safe/` holds the Safe Transaction Builder batch that registered both
-sources on each chain.
+`script/safe/add-uniswap-sources.*.json` is the Safe Transaction Builder batch
+that registered both sources on each chain.
+
+### OKX
+
+Registered by the Safe on both chains on 2026-11-22, with
+`script/safe/add-okx-source.*.json` (the Safe Transaction Builder batch for
+each chain; on Robinhood Chain in
+`0xf69d67560c6b92053eb9890bf92a0960249af8a2a853a304658587d8a7e9f272`). Read
+back from `Executor.getSource("okx")` on both: active, `dagSwapTo` allowed,
+`dagSwapByOrderId` not. OKX is one source per chain:
+
+| Source id | `callTo` | `approveTo` | Selector |
+|---|---|---|---|
+| `okx` | that chain's OKX DexRouter | that chain's OKX TokenApprove | `0x0c307f76` `dagSwapTo(uint256,address,(uint256,address,uint256,uint256,uint256),(address[],address[],uint256[],bytes[],uint256)[])` |
+
+| | Base (8453) | Robinhood Chain (4663) |
+|---|---|---|
+| DexRouter | `0x67d03631FE51B741C0C00c4E16eb662AC84381df` | `0x6e2A35A7AD683cF634D91492d73bb7FF774c6919` |
+| TokenApprove | `0x57df6092665eb6058DE53939612413ff4B09114E` | `0x42170295F1173c9e5874ea9d00c6d137E1a4f53d` |
+
+Both are what OKX's API named on 2026-11-22: the router is `tx.to` of
+`/api/v6/dex/aggregator/swap`, the allowance target is
+`dexTokenApproveAddress` of `/api/v6/dex/aggregator/supported/chain`. The
+router pulls the input through TokenApprove, so the allowance goes there and
+not to the router.
+
+The gateway asks OKX with the Executor as both `userWalletAddress` and
+`swapReceiverAddress`, and with no `feePercent`:
+
+- `userWalletAddress` is the address that calls the OKX router. OKX requires
+  an integrator that reaches its router through a contract to pass that
+  contract, not the end user's wallet: the swap is built for its caller. Here
+  the caller is the Executor, always.
+- `swapReceiverAddress` is what makes the API answer with `dagSwapTo`, which
+  carries its payee in the calldata. Without it the answer is
+  `dagSwapByOrderId`, which pays `msg.sender`.
+
+Against the two rules above: `dagSwapTo` is the only selector registered, and
+the gateway wraps it only when the receiver in the calldata is the Executor,
+so a replay pays the Executor; `dagSwapByOrderId` is not registered and the
+Executor refuses it. The DexRouter takes its caller's tokens through
+TokenApprove's `transferFrom` (or through Permit2, which the Executor never
+approves), so what it can reach is the allowance of that swap.
+`test/fork/OkxFork.t.sol` runs each of these against the live contracts.
+
+The DexRouter is not a proxy: a new OKX router is a new address. When OKX
+replaces one, its API starts naming the new address, the gateway stops
+wrapping OKX answers on that chain (it checks `tx.to` against the router
+registered here), and the new router is registered under a new id, since
+`okx` can never be edited. OKX has announced a security upgrade of its EVM
+routers; whether it moves these addresses is not known yet.
 
 ## Working on it
 
@@ -115,7 +165,7 @@ forge build
 forge test
 ```
 
-`forge test` runs 77 unit tests and 7 invariants and needs no network. The 29
+`forge test` runs 77 unit tests and 7 invariants and needs no network. The 43
 fork tests skip unless an RPC is given:
 
 ```bash
@@ -123,11 +173,12 @@ FOUNDRY_PROFILE=fork \
   FORK_RPC_8453=https://mainnet.base.org \
   FORK_RPC_4663=https://rpc.mainnet.chain.robinhood.com \
   UNISWAP_API_KEY=<key> \
+  OKX_API_KEY=<key> OKX_API_SECRET=<secret> OKX_API_PASSPHRASE=<passphrase> \
   forge test --match-path 'test/fork/*'
 ```
 
 They swap through the contracts on a fork of each chain with a quote fetched
-live for every swap. The `fork` profile turns on `ffi` for the two scripts
+live for every swap. The `fork` profile turns on `ffi` for the three scripts
 that fetch them; the default profile never runs a subprocess.
 
 - `test/fork/ZeroExFork.t.sol` (14 tests) quotes 0x with `test/fork/quote.sh`
@@ -138,11 +189,17 @@ that fetch them; the default profile never runs a subprocess.
   registers Uniswap the way it has to be registered on-chain, as two sources
   (see [Uniswap](#uniswap)), and on Robinhood Chain also buys and sells a
   stock token, which 0x does not trade.
+- `test/fork/OkxFork.t.sol` (14 tests) asks the OKX DEX API for a swap with
+  `test/fork/okx-quote.sh` and skips without the three `OKX_API_*`
+  credentials. It registers OKX the way the Safe batch does (see
+  [OKX](#okx)) and checks every answer the way the gateway does before
+  wrapping it.
 
-Both aggregators route through third-party pools and some cannot run under
-forge on Robinhood Chain (an Arbitrum Orbit chain), so a swap that fails
-inside the route is re-quoted up to four times before it counts as a failure;
-the Uniswap tests ask for v2 and v3 pools only on the later attempts.
+All three route through third-party pools and some cannot run under forge on
+Robinhood Chain (an Arbitrum Orbit chain), so a swap that fails inside the
+route is re-quoted up to four times before it counts as a failure; on the
+later attempts the Uniswap tests ask for v2 and v3 pools only and the OKX
+tests leave the RFQ makers out.
 
 `foundry.toml` pins the compiler, EVM target, optimizer and metadata settings
 on purpose. The Router is deployed through CREATE2, so its address is a hash
