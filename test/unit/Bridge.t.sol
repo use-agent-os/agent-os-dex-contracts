@@ -209,6 +209,25 @@ contract BridgeTest is Test {
         assertEq(usdc.balanceOf(feeRecipient), 0);
     }
 
+    /// With no fee there is nothing to send the fee recipient, the coin included:
+    /// one that refuses the coin does not get in the way.
+    function test_zeroFee_native_depositsEverything() public {
+        RejectingRecipient rejecting = new RejectingRecipient();
+        vm.startPrank(owner);
+        bridge.setFee(0);
+        bridge.setFeeRecipient(address(rejecting));
+        vm.stopPrank();
+
+        AgentOSBridge.BridgeParams memory p = _params(RELAY, NATIVE, 1 ether);
+        p.netAmount = 1 ether;
+        vm.prank(user);
+        bridge.bridge{value: 1 ether}(p);
+
+        assertEq(address(relay).balance, 1 ether);
+        assertEq(address(rejecting).balance, 0);
+        assertEq(address(bridge).balance, 0);
+    }
+
     /// An amount too small to owe a fee still bridges, in full.
     function test_dustAmount_owesNoFee() public {
         _fund(1_999);
@@ -647,6 +666,26 @@ contract BridgeTest is Test {
         bridge.bridge(_params(RELAY, address(usdc), 100));
     }
 
+    /// A source the guardian switched off can still be removed for good, and
+    /// then cannot be switched back on.
+    function test_removeSource_afterDisable_isForGood() public {
+        vm.prank(guardian);
+        bridge.disableSource(ACROSS);
+        vm.prank(owner);
+        bridge.removeSource(ACROSS);
+
+        (,, AgentOSBridge.SourceStatus status) = bridge.getSource(ACROSS);
+        assertEq(uint8(status), uint8(AgentOSBridge.SourceStatus.Removed));
+
+        vm.expectRevert(AgentOSBridge.SourceNotDisabled.selector);
+        vm.prank(owner);
+        bridge.enableSource(ACROSS);
+
+        vm.expectRevert(AgentOSBridge.SourceNotActive.selector);
+        vm.prank(user);
+        bridge.bridge{value: 1 ether}(_params(ACROSS, NATIVE, 1 ether));
+    }
+
     function test_removeSource_onlyOwner() public {
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, guardian));
         vm.prank(guardian);
@@ -757,5 +796,17 @@ contract BridgeTest is Test {
 
         assertEq(usdc.balanceOf(stranger), 5_000_000);
         assertEq(stranger.balance, 1 ether);
+    }
+
+    /// A rescue to an address that refuses the coin fails loudly and moves nothing.
+    function test_rescue_revert_recipientRefusesTheCoin() public {
+        RejectingRecipient rejecting = new RejectingRecipient();
+        vm.deal(address(bridge), 1 ether);
+
+        vm.expectRevert(AgentOSBridge.NativeTransferFailed.selector);
+        vm.prank(owner);
+        bridge.rescue(NATIVE, address(rejecting), 1 ether);
+
+        assertEq(address(bridge).balance, 1 ether);
     }
 }

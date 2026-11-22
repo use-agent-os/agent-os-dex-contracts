@@ -223,9 +223,14 @@ How it differs from the Router:
 Same fee cap (100 bps), same guardian and pause rules, same write-once source
 ids as the Router and Executor. The fee is 5 bps by default.
 
-`test/unit/Bridge.t.sol` (50 tests) runs it against mocks, including sources
+`test/unit/Bridge.t.sol` (53 tests) runs it against mocks, including sources
 that take less than the deposit, fail, re-enter or send the coin back, and
 tokens and fee recipients that re-enter.
+`test/invariant/BridgeInvariants.t.sol` (8 invariants) drives deposits of every
+token shape into both sources, retries of an order already funded, donations
+to the Bridge and fee changes, and holds that the Bridge keeps nothing but
+what was donated to it, leaves no allowance, never touches a bystander's
+approval, and hands the fee recipient and each source exactly what it should.
 `test/fork/BridgeFork.t.sol` (21 tests, 7 per chain) runs it against the live
 Depository and escrow: each case makes the same deposit directly and through
 the Bridge and requires the bridge contract's own events to match byte for
@@ -267,7 +272,7 @@ forge build
 forge test
 ```
 
-`forge test` runs 127 unit tests and 7 invariants and needs no network. The 85
+`forge test` runs 130 unit tests and 15 invariants and needs no network. The 85
 fork tests skip unless an RPC is given:
 
 ```bash
