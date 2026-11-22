@@ -39,7 +39,8 @@ contract Deploy is Script {
     bytes32 internal constant SALT = keccak256("agentos.aggregator.v1");
 
     /// 0x AllowanceHolder: entry point and allowance target of the
-    /// `/swap/allowance-holder` flow. Same address on Base and Robinhood Chain.
+    /// `/swap/allowance-holder` flow. Same address on Base, Robinhood Chain and
+    /// Arbitrum One.
     address internal constant ALLOWANCE_HOLDER = 0x0000000000001fF3684f28c67538d4D072C22734;
     /// `exec(address,address,uint256,address,bytes)`.
     bytes4 internal constant EXEC = 0x2213bc0b;
@@ -135,6 +136,7 @@ contract Deploy is Script {
     function _weth() internal view returns (address) {
         if (block.chainid == 8453) return 0x4200000000000000000000000000000000000006;
         if (block.chainid == 4663) return 0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73;
+        if (block.chainid == 42161) return 0x82aF49447D8a07e3bd95BD0d56f35241523fBab1;
         revert("no WETH configured for this chain id");
     }
 }

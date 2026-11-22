@@ -14,13 +14,13 @@ The contracts are immutable (no proxy, no upgrade) and verified on the block exp
 
 ## Deployments
 
-The Router and Executor are at the same address on both chains.
+The Router and Executor are at the same address on every chain.
 
-| Contract | Base (8453) | Robinhood Chain (4663) |
-|---|---|---|
-| `AgentOSRouter` | [`0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c`](https://basescan.org/address/0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c) | [`0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c`](https://robin.etherscan.io/address/0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c) |
-| `AgentOSExecutor` | [`0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6`](https://basescan.org/address/0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6) | [`0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6`](https://robin.etherscan.io/address/0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6) |
-| `AgentOSWrapAdapter` | [`0x46b4f62A68F2Ee289215735F19d4f0e09802Cf66`](https://basescan.org/address/0x46b4f62A68F2Ee289215735F19d4f0e09802Cf66) | [`0x4695326b3B2012b0BBF50843D97F1D5A325A912d`](https://robin.etherscan.io/address/0x4695326b3B2012b0BBF50843D97F1D5A325A912d) |
+| Contract | Base (8453) | Robinhood Chain (4663) | Arbitrum One (42161) |
+|---|---|---|---|
+| `AgentOSRouter` | [`0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c`](https://basescan.org/address/0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c) | [`0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c`](https://robin.etherscan.io/address/0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c) | [`0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c`](https://arbiscan.io/address/0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c) |
+| `AgentOSExecutor` | [`0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6`](https://basescan.org/address/0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6) | [`0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6`](https://robin.etherscan.io/address/0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6) | [`0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6`](https://arbiscan.io/address/0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6) |
+| `AgentOSWrapAdapter` | [`0x46b4f62A68F2Ee289215735F19d4f0e09802Cf66`](https://basescan.org/address/0x46b4f62A68F2Ee289215735F19d4f0e09802Cf66) | [`0x4695326b3B2012b0BBF50843D97F1D5A325A912d`](https://robin.etherscan.io/address/0x4695326b3B2012b0BBF50843D97F1D5A325A912d) | [`0xf11543B7EE487FC13327cBE7a4bA0b7204Af26fE`](https://arbiscan.io/address/0xf11543B7EE487FC13327cBE7a4bA0b7204Af26fE) |
 
 The owner is a 2-of-3 Safe. The fee is 20 bps.
 
@@ -54,7 +54,7 @@ You normally do not build these arguments yourself: sign the `transaction` the A
 
 ## Liquidity sources
 
-A source is an entry point the Executor is allowed to call, registered by the owner. Registered today on both chains: `0x`, `uniswap`, `uniswap-native`, `okx` and `wrap`. A source id is written once: it can be disabled, re-enabled or removed, but never edited or reused.
+A source is an entry point the Executor is allowed to call, registered by the owner. Registered today on all three chains: `0x`, `uniswap`, `uniswap-native`, `okx` and `wrap`. A source id is written once: it can be disabled, re-enabled or removed, but never edited or reused.
 
 ## What the owner can change
 

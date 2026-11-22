@@ -74,7 +74,7 @@ contract SinkAdapter {
 ///
 /// Skipped unless the chain's RPC env var and the three OKX credentials are
 /// set. Run with:
-///   FOUNDRY_PROFILE=fork FORK_RPC_8453=... FORK_RPC_4663=... \
+///   FOUNDRY_PROFILE=fork FORK_RPC_8453=... FORK_RPC_4663=... FORK_RPC_42161=... \
 ///     OKX_API_KEY=... OKX_API_SECRET=... OKX_API_PASSPHRASE=... \
 ///     forge test --match-path 'test/fork/OkxFork.t.sol'
 abstract contract OkxForkTest is Test {
@@ -526,5 +526,28 @@ contract RobinhoodOkxForkTest is OkxForkTest {
 
     function _okxApprove() internal pure override returns (address) {
         return 0x42170295F1173c9e5874ea9d00c6d137E1a4f53d;
+    }
+}
+
+contract ArbitrumOkxForkTest is OkxForkTest {
+    function _chainId() internal pure override returns (uint256) {
+        return 42161;
+    }
+
+    function _weth() internal pure override returns (address) {
+        return 0x82aF49447D8a07e3bd95BD0d56f35241523fBab1;
+    }
+
+    /// Native Circle USDC, not the bridged USDC.e.
+    function _stable() internal pure override returns (address) {
+        return 0xaf88d065e77c8cC2239327C5EDb3A432268e5831;
+    }
+
+    function _okxRouter() internal pure override returns (address) {
+        return 0x09f94b5Fc68e227C323A6FbaE3Bd98C97fD8c849;
+    }
+
+    function _okxApprove() internal pure override returns (address) {
+        return 0x70cBb871E8f30Fc8Ce23609E9E0Ea87B6b222F58;
     }
 }
