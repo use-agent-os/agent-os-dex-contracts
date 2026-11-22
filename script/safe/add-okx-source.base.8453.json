@@ -1,0 +1,52 @@
+{
+  "version": "1.0",
+  "chainId": "8453",
+  "createdAt": 1795326896615,
+  "meta": {
+    "name": "AgentOS Executor: add OKX source (Base)",
+    "description": "Registers the okx source (OKX DexRouter, dagSwapTo only; allowance to OKX TokenApprove) on AgentOSExecutor on Base. A source id is written once and can never be edited or reused.",
+    "txBuilderVersion": "1.18.0",
+    "createdFromSafeAddress": "0xA14c94Ff5dd3C5c645c9c32c12b512C17579334D",
+    "createdFromOwnerAddress": "",
+    "checksum": "0x6c611d799188114624ef3564a3ddd3794c6ef5f79134a11beff9b8477318d75c"
+  },
+  "transactions": [
+    {
+      "to": "0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6",
+      "value": "0",
+      "data": "0x44fdf4206f6b78000000000000000000000000000000000000000000000000000000000000000000000000000000000067d03631fe51b741c0c00c4e16eb662ac84381df00000000000000000000000057df6092665eb6058de53939612413ff4b09114e000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000010c307f7600000000000000000000000000000000000000000000000000000000",
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "id",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "address",
+            "name": "callTo",
+            "type": "address"
+          },
+          {
+            "internalType": "address",
+            "name": "approveTo",
+            "type": "address"
+          },
+          {
+            "internalType": "bytes4[]",
+            "name": "selectors",
+            "type": "bytes4[]"
+          }
+        ],
+        "name": "addSource",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "id": "0x6f6b780000000000000000000000000000000000000000000000000000000000",
+        "callTo": "0x67d03631FE51B741C0C00c4E16eb662AC84381df",
+        "approveTo": "0x57df6092665eb6058DE53939612413ff4B09114E",
+        "selectors": "[\"0x0c307f76\"]"
+      }
+    }
+  ]
+}
