@@ -165,6 +165,97 @@ registered here), and the new router is registered under a new id, since
 `okx` can never be edited. OKX has announced a security upgrade of its EVM
 routers; whether it moves these addresses is not known yet.
 
+## Bridge
+
+`src/AgentOSBridge.sol` is the same idea for bridging: users approve and call
+it, it takes the AgentOS fee out of the token and deposits the rest into a
+bridge on the caller's behalf. **Not deployed yet. Not audited.** It is a
+separate contract from the Router and shares no state with it.
+
+| Source id | Bridge contract (same address on all three chains) | Call the Bridge makes |
+|---|---|---|
+| `relay` | Relay Depository `0x4cD00E387622C35bDDB9b4c962C136462338BC31` | `depositErc20(msg.sender, token, net, orderId)` or `depositNative{value: net}(msg.sender, orderId)` |
+| `across` | Across escrow `0x794dBdbDBFd3f8A3b887F4513bf5FF29edD04a94` | `store(orderId, token, net)` or `store{value: net}(orderId, address(0), 0)` |
+
+Both are what the bridges' own APIs named on 2026-11-22: the Depository is the
+deposit target of Relay's `POST /quote/v2` asked with `explicitDeposit: true`,
+the escrow is the target of the `prefunded-store` transaction of Across's
+`POST /v1/quotes`.
+
+How it differs from the Router:
+
+- **It forwards no calldata.** A source is a bridge contract plus one of the
+  two call shapes above (`SourceKind`), and the Bridge writes the call itself.
+  The caller chooses the token, the amount and the order id; the depositor is
+  always `msg.sender` and the deposit is always the amount less the fee. There
+  is no Executor because there is nothing foreign to run. The price is that a
+  bridge with another entry point needs a new version of this contract.
+- **It cannot check the outcome.** The Router reverts unless the recipient
+  received `minAmountOut`. The Bridge cannot see the other chain: who is paid
+  what, and where, is fixed by the order the bridge quoted off-chain under
+  `orderId`. `destinationChainId` and `recipient` are emitted for whoever
+  indexes `Bridged` and are never acted on.
+- **`netAmount` binds the call to the quote.** The gateway quotes the bridge
+  for `amountIn` less the fee. If `feeBps` changed between the quote and the
+  call, the Bridge reverts with `NetAmountMismatch` rather than fund the order
+  with a different amount.
+- **One deposit per order.** The Bridge remembers which order ids each
+  caller has funded on each source and reverts with `OrderAlreadyFunded` on a
+  second deposit, so a caller retrying a transaction it thought was lost does
+  not pay twice. Across's escrow adds a repeat deposit to the same order and
+  records no depositor, so a duplicate there would have nothing on-chain
+  saying whose it is. The mark is per caller: a stranger cannot use up an id
+  that is someone else's to fund.
+- **`Bridged` is not proof of a bridge.** Every field in it is the caller's
+  choice, the token included, and anyone can emit one for a token they
+  deployed under any order id. An indexer should count it only for tokens it
+  knows, and only against the bridge's own record of that order.
+- **Tokens that take a cut of their own transfers are not supported.** One
+  that taxes the hop from the caller is refused (`InsufficientInput`). One that
+  taxes only the hop from the Bridge to the bridge contract is not noticed, and
+  the order is funded short.
+- **Refunds go where the order says, not to the Bridge.** Both bridges refund
+  the address written into the order when it was quoted. The gateway must
+  always quote with the user as that address (`refundTo` on Relay,
+  `origin.depositor` on Across): an order quoted with the Bridge as depositor
+  would refund into a contract that can only be emptied by `rescue`.
+
+Same fee cap (100 bps), same guardian and pause rules, same write-once source
+ids as the Router and Executor. The fee is 5 bps by default.
+
+`test/unit/Bridge.t.sol` (50 tests) runs it against mocks, including sources
+that take less than the deposit, fail, re-enter or send the coin back, and
+tokens and fee recipients that re-enter.
+`test/fork/BridgeFork.t.sol` (21 tests, 7 per chain) runs it against the live
+Depository and escrow: each case makes the same deposit directly and through
+the Bridge and requires the bridge contract's own events to match byte for
+byte, since those events are all Relay and Across have to match a deposit to an
+order. It fetches no quote and needs no API key. What no fork test can show is
+that a real order funded this way is filled; that needs a real transfer.
+
+### Deploying the Bridge
+
+The same steps as the Router (see [Deploying](#deploying)), with
+`script/DeployBridge.s.sol`:
+
+```bash
+AGGREGATOR_OWNER=<deployer EOA> AGGREGATOR_FEE_RECIPIENT=<address> \
+  forge script script/DeployBridge.s.sol --rpc-url <rpc> --sender <deployer EOA>
+```
+
+`BRIDGE_FEE_BPS` is optional and defaults to 5. With the deployer
+`0x335d21a7627Ee4752E66F9b8f7BD49be102C82d8`, the fee recipient
+`0xdB79578522d2397341954831911b71712136282c` and 5 bps, the dry run prints the
+same address on all three chains. That address is a hash of the bytecode, so it
+changes with any change to `AgentOSBridge.sol` or to `foundry.toml`.
+
+Add `--broadcast --account <keystore>` to send. The script deploys the Bridge
+and registers `relay` and `across`; it refuses any chain other than the three
+above, where the source addresses were not checked. Then verify
+(`src/AgentOSBridge.sol:AgentOSBridge`, constructor arguments
+`f(address,address,uint16)`), hand ownership to the Safe, and set
+`AGGREGATOR_BRIDGE` on the gateway.
+
 ## Working on it
 
 Requires Foundry **1.5.1 or newer**: the fork tests execute the live 0x
@@ -176,7 +267,7 @@ forge build
 forge test
 ```
 
-`forge test` runs 77 unit tests and 7 invariants and needs no network. The 64
+`forge test` runs 127 unit tests and 7 invariants and needs no network. The 85
 fork tests skip unless an RPC is given:
 
 ```bash
