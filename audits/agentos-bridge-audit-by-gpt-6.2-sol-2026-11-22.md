@@ -9,7 +9,7 @@
 ## Executive summary
 
 Under the stated assumptions that **Across Protocol**, **Relay**,
-`agentos-dex-api`, and `agentos-dex-frontend` are trusted, I found **no critical
+the DEX API, and the DEX frontend are trusted, I found **no critical
 or high-severity contract vulnerability** in `AgentOSBridge.sol`.
 
 The contract correctly limits normal ERC-20 collection to the immediate caller,
@@ -58,9 +58,9 @@ in a normal standard-token deposit.
    to account for deposits, settlement, and refunds.
 2. Across's registered `store` contract is the intended implementation and is
    trusted to account for prefunding, settlement, and refunds.
-3. `agentos-dex-api` produces valid, fresh quotes and does not substitute an
+3. The DEX API produces valid, fresh quotes and does not substitute an
    order for a different user, token, amount, destination, or refund address.
-4. `agentos-dex-frontend` displays important quote fields and does not ask the
+4. The DEX frontend displays important quote fields and does not ask the
    user to sign inconsistent parameters.
 5. The owner/Safe and fee recipient are trusted governance components.
 6. Only standard, supported ERC-20 tokens are exposed to users unless the

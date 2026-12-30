@@ -17,9 +17,9 @@
 
 Per the engagement scope, this review evaluates `AgentOSBridge` under the following explicit trust assumptions:
 1. **Trusted Bridge Protocols:** Across Protocol (`PrefundedAdapter` at `0x794d…04a94`) and Relay (`RelayDepository` at `0x4cD0…BC31`) operate honestly according to their deployed smart contracts and off-chain relayer/refund rules.
-2. **Trusted Off-Chain Stack:** `agentos-dex-api` and `agentos-dex-frontend` are trusted not to intentionally serve malicious quotes or spoofed `orderId`s.
+2. **Trusted Off-Chain Stack:** The DEX API and the DEX frontend are trusted not to intentionally serve malicious quotes or spoofed `orderId`s.
 
-Within this trust boundary, the audit still rigorously models **permissionless on-chain adversaries** (MEV bots, mempool front-runners, griefers, malicious token deployers), **smart-contract wallet interactions** (Safe, ERC-4337, EIP-7702), **non-standard ERC-20 behaviors**, **operational/admin race conditions**, and **accidental integration edge cases** between `AgentOSBridge`, `agentos-dex-api`, `RelayDepository`, and `PrefundedAdapter`.
+Within this trust boundary, the audit still rigorously models **permissionless on-chain adversaries** (MEV bots, mempool front-runners, griefers, malicious token deployers), **smart-contract wallet interactions** (Safe, ERC-4337, EIP-7702), **non-standard ERC-20 behaviors**, **operational/admin race conditions**, and **accidental integration edge cases** between `AgentOSBridge`, the DEX API, `RelayDepository`, and `PrefundedAdapter`.
 
 ---
 
@@ -31,7 +31,7 @@ Within this trust boundary, the audit still rigorously models **permissionless o
 
 ### Direct Answers to the Four Audit Criteria
 
-#### 1. Is the contract secure? (`Contracts có đảm bảo security hay không?`)
+#### 1. Is the contract secure?
 **Yes — `AgentOSBridge` is securely architected and materially simpler to reason about than a generic router:**
 - **Zero Arbitrary Calldata Execution:** `AgentOSBridge` has no `.call(arbitraryData)`, no `delegatecall`, and no external execution hooks other than ERC-20 token transfers, native fee transfers to `feeRecipient`, and hardcoded interface calls to `IRelayDepository` or `IAcrossStore`.
 - **Strict Approval Isolation:** Every `safeTransferFrom` pulls exclusively from `msg.sender` (`L228`, `L234`). Allowances granted by `AgentOSBridge` to `source.target` equal `netAmount` and are cleared back to `0` (`L249`) if not fully consumed.
@@ -39,7 +39,7 @@ Within this trust boundary, the audit still rigorously models **permissionless o
 - **Hardened Governance & Emergency Controls:** Ownership uses `Ownable2Step` with `renounceOwnership()` disabled (`L354`), protocol fees are hard-capped at an immutable `MAX_FEE_BPS = 100` (`1%`), source IDs are write-once (`SourceExists`), and a `guardian` role can `pause()` or temporarily `disableSource(id)` without being able to unpause, re-enable, or permanently burn canonical source IDs.
 - **Byte-for-Byte Deposit Equivalence:** Live fork tests across Base, Robinhood Chain, and Arbitrum One confirm that deposits routed through `AgentOSBridge` emit the **exact same on-chain bridge events** (`RelayNativeDeposit`, `RelayErc20Deposit`, `PrefundingStored`) as direct user deposits.
 
-#### 2. Are there bugs that can cause reverts or user fund loss? (`Có lỗi gì có khả năng gây ra revert, mất tiền của user hay không?`)
+#### 2. Are there bugs that can cause reverts or user fund loss?
 **No bug allows direct theft of user funds, and failed deposits roll back atomically.** However, three integration/timing scenarios can cause **fee loss, stuck origin-chain refunds, or duplicate order funding**, and `22` specific conditions cause transactions to **revert**:
 - **Potential Value-Loss / Stuck-Refund Scenarios (Non-Revert):**
   1. **Depositing Into an Expired Bridge Quote (`[LOW-01]`):** Neither `RelayDepository` nor `AcrossStore` (`PrefundedAdapter`) checks quote expiry on-chain during deposit. If `p.deadline` is set looser than the underlying Across/Relay quote expiry and a user (e.g., a multisig or hardware wallet) signs late, `AgentOSBridge` still deducts `feeAmount` (non-refundable) and locks `netAmount` into an expired order requiring asynchronous off-chain refund (`AcrossStore.refundAdmin` / Relay allocator).
@@ -48,7 +48,7 @@ Within this trust boundary, the audit still rigorously models **permissionless o
   4. **Accidental Direct Transfers to `AgentOSBridge`:** Direct native ETH transfers are rejected on-chain (`no receive()/fallback()`), and accidental ERC-20 transfers (or force-sent ETH) are **recoverable by `owner` via `rescue()`** (`L341`).
 - **Revert Scenarios:** Cataloged in full in **Section 4 (Comprehensive Revert Matrix)**, including fee changes in flight (`NetAmountMismatch`), same-caller retries (`OrderAlreadyFunded`), fee-on-transfer and share-based rebasing tokens (`InsufficientInput` / `DepositIncomplete`, **[LOW-05]**), and `feeRecipient` rejecting native ETH or being blacklisted on `USDC`/`USDT` (**[LOW-04]**).
 
-#### 3. Are there any overflow or underflow bugs? (`Có lỗi gì gây overflow không?`)
+#### 3. Are there any overflow or underflow bugs?
 **No — zero exploitable arithmetic overflow or underflow vulnerabilities exist:**
 - `AgentOSBridge.sol` is compiled with **Solidity `0.8.28`** and contains **zero `unchecked` blocks** and **zero inline assembly blocks**. Every arithmetic operation has compiler-enforced overflow/underflow checks (`Panic(0x11)`).
 - Across all three arithmetic expressions in the contract:
@@ -56,7 +56,7 @@ Within this trust boundary, the audit still rigorously models **permissionless o
   2. `netAmount = p.amountIn - feeAmount;` (`L175`): Since `p.amountIn >= 1` (`L164`) and `feeBps <= 100 < 10_000`, `0 <= feeAmount <= p.amountIn / 100 < p.amountIn`. Subtraction **never underflows**, and **`netAmount >= 1` holds strictly for every valid call** (even `p.amountIn == 1` at `feeBps == 100` yields `feeAmount = 0, netAmount = 1`).
   3. `token.balanceOf(address(this)) - held < netAmount` (`L235`): For any standard or fee-on-transfer token, `balanceOf(address(this)) >= held`. Even a malicious/negative-rebasing token shrinking its balance during `transferFrom` safely reverts the transaction via `Panic(0x11)`.
 
-#### 4. Can the contract be exploited to attack users? (`Có thể bị lợi dụng để tấn công user sử dụng contract không?`)
+#### 4. Can the contract be exploited to attack users?
 **No on-chain attacker can steal user approvals, front-run/grief user `orderId`s into reverting, sandwich `bridge()` calls, or extract stray balances:**
 - **Standing Approvals Cannot Be Stolen:** `safeTransferFrom` only ever specifies `from = msg.sender`. Even if `owner` were compromised, canonical source IDs (`"relay"`, `"across"`) cannot be overwritten (`SourceExists`), fees cannot exceed `1%`, and front-running a user with `setFee(100)` causes the user's transaction to safely revert (`NetAmountMismatch`) rather than overpaying.
 - **Mempool `orderId` Griefing / Front-Running DoS Is Blocked:**
@@ -134,12 +134,12 @@ Direct inspection of the verified on-chain source code of `RelayDepository` (`0x
 - `RelayDepository.depositNative` / `depositErc20` unconditionally accepts funds and emits a deposit log.
 - `PrefundedAdapter.store` unconditionally pulls tokens into `storedFunding[witness][token]` and emits `PrefundingStored`.
 
-If `agentos-dex-api` sets `p.deadline` to a generic UI window (e.g., `now + 20 minutes`) while the underlying Relay or Across quote expires in `60–120 seconds`, any slow-signing user (such as a 2-of-3 Safe multisig, hardware wallet, or delayed L2 bundle) whose transaction lands between `quoteExpiry` and `p.deadline` will:
+If the DEX API sets `p.deadline` to a generic UI window (e.g., `now + 20 minutes`) while the underlying Relay or Across quote expires in `60–120 seconds`, any slow-signing user (such as a 2-of-3 Safe multisig, hardware wallet, or delayed L2 bundle) whose transaction lands between `quoteExpiry` and `p.deadline` will:
 1. Permanently pay `feeAmount` to `feeRecipient`.
 2. Lock `netAmount` into an expired bridge order that will not fill on the destination chain and must be recovered asynchronously off-chain (on Across, requiring an admin with `ADMIN_REFUND_FACILITATOR_ROLE` to execute `refundAdmin`).
 
 #### Recommendation
-In `agentos-dex-api`, always clamp `BridgeParams.deadline` strictly at or below the underlying bridge quote's deposit/fill deadline minus a safety buffer (e.g., `p.deadline = min(requestedDeadline, quoteDepositDeadline - 15 seconds)`), so delayed transactions revert cleanly on-chain with `Expired()` before moving any user funds or fees.
+In the DEX API, always clamp `BridgeParams.deadline` strictly at or below the underlying bridge quote's deposit/fill deadline minus a safety buffer (e.g., `p.deadline = min(requestedDeadline, quoteDepositDeadline - 15 seconds)`), so delayed transactions revert cleanly on-chain with `Expired()` before moving any user funds or fees.
 
 ---
 
@@ -159,7 +159,7 @@ If `msg.sender` (used as `depositor` / `refundTo` / `origin.depositor`) rejects 
 
 #### Recommendation
 1. Document for smart-account / AI-agent integrators that any contract calling `AgentOSBridge.bridge` with `p.token == NATIVE` must implement an non-reverting `receive() external payable`.
-2. In `agentos-dex-frontend` and `agentos-dex-api`, warn or require an explicit destination address confirmation when `userWallet.code.length > 0` on the origin chain and `recipient == userWallet` has no code on `destinationChainId`.
+2. In the DEX frontend and the DEX API, warn or require an explicit destination address confirmation when `userWallet.code.length > 0` on the origin chain and `recipient == userWallet` has no code on `destinationChainId`.
 
 ---
 
@@ -181,7 +181,7 @@ However, verified source code of Across's `PrefundedAdapter.sol` (`L51, 62-72`) 
 - When Across executes `_deliver`, it clears `storedFunding[witness][token] = 0` and transfers the **entire accumulated balance** (both deposits) to the step's committed recipient while fulfilling only the single destination-chain payout—or, if `_deliver` already ran, leaves the second deposit orphaned in `storedFunding` until `refundAdmin`.
 
 #### Recommendation
-Keep `_funded` keyed by `msg.sender` on-chain, and enforce in `agentos-dex-api` / agent SDKs that:
+Keep `_funded` keyed by `msg.sender` on-chain, and enforce in the DEX API / agent SDKs that:
 1. Every bridge quote / `orderId` is strictly single-use and bound to a single `sender` wallet; retrying from a different wallet must always fetch a fresh quote (`orderId`).
 2. Before submitting an `"across"` transaction (or during pre-broadcast simulation), optionally check `IAcrossStore(ACROSS_STORE).storedFunding(orderId, token == NATIVE ? address(0) : token) == 0` so an already-funded Across order is never double-funded across wallets.
 
@@ -221,7 +221,7 @@ if (token.balanceOf(address(this)) != held) revert DepositIncomplete();
 Share-based rebasing tokens (such as Lido `stETH` or rebasing yield stablecoins) convert token amounts to internal shares on transfer, routinely rounding by `±1–2 wei`. A `1 wei` downward rounding on Hop 1 (`msg.sender -> Bridge`) reverts with `InsufficientInput()`, while a `1 wei` upward rounding on Hop 1 or `1 wei` unspent dust on Hop 2 (`Bridge -> source.target`) leaves `balanceOf(address(this)) != held` and reverts with `DepositIncomplete()`. *(Note: Notice that `AgentOSBridge` cleanly improves on `AgentOSExecutor` `[INFO-04]` at `L249` by guarding `forceApprove(source.target, 0)` behind `allowance != 0`, avoiding unnecessary zero-approvals on standard tokens.)*
 
 #### Recommendation
-Exclude share-based rebasing tokens (alongside all fee-on-transfer tokens, including tokens that might tax only `Bridge -> source.target`) in `agentos-dex-api`, routing users via non-rebasing wrappers such as `wstETH` instead.
+Exclude share-based rebasing tokens (alongside all fee-on-transfer tokens, including tokens that might tax only `Bridge -> source.target`) in the DEX API, routing users via non-rebasing wrappers such as `wstETH` instead.
 
 ---
 
@@ -231,7 +231,7 @@ Exclude share-based rebasing tokens (alongside all fee-on-transfer tokens, inclu
 - **Location:** `src/AgentOSBridge.sol:49`
 
 #### Description
-`AgentOSBridge` intentionally omits `receive() external payable` and `fallback()` (`test_plainCoinTransferIsRefused`) so stray native coin cannot accumulate in the contract. Consequently, if `agentos-dex-api` ever accidentally passed `address(AgentOSBridge)` as `refundTo` (Relay) or `origin.depositor` (Across)—for example, by copying the Router pattern where `AgentOSExecutor` is the aggregator taker/recipient—any native ETH refund from `RelayDepository` or `AcrossStore` to `AgentOSBridge` would **always revert** on-chain (`NativeTransferFailed` / `CallFailed`), permanently trapping the refund in the bridge contract. Ensure `agentos-dex-api` enforces an assertion `refundAddress != AGGREGATOR_BRIDGE && refundAddress == userAddress`.
+`AgentOSBridge` intentionally omits `receive() external payable` and `fallback()` (`test_plainCoinTransferIsRefused`) so stray native coin cannot accumulate in the contract. Consequently, if the DEX API ever accidentally passed `address(AgentOSBridge)` as `refundTo` (Relay) or `origin.depositor` (Across)—for example, by copying the Router pattern where `AgentOSExecutor` is the aggregator taker/recipient—any native ETH refund from `RelayDepository` or `AcrossStore` to `AgentOSBridge` would **always revert** on-chain (`NativeTransferFailed` / `CallFailed`), permanently trapping the refund in the bridge contract. Ensure the DEX API enforces an assertion `refundAddress != AGGREGATOR_BRIDGE && refundAddress == userAddress`.
 
 ---
 
@@ -252,7 +252,7 @@ As documented in NatSpec (`L44-48`), anyone can emit `Bridged` using a custom ER
 
 #### Description
 1. **Floor Rounding:** `feeAmount = (p.amountIn * feeBps) / 10_000` rounds to `0` when `p.amountIn < 10_000 / feeBps` (`< 2,000` base units at the default `5 bps`). While negligible on 6- and 18-decimal tokens (`< $0.002` USDC), `1,999` base units of 8-decimal `WBTC` (`0.00001999 BTC`) or 2-decimal tokens (`$19.99`) incur `0` protocol fee (though cross-chain bridge relayer fees make micro-splitting uneconomical).
-2. **Direct Deposit Bypass:** Because quotes are addressed to the end user for `netAmount`, an advanced user who extracts `(orderId, netAmount)` from `agentos-dex-api` and calls `RelayDepository` or `AcrossStore` directly can skip the `5 bps` fee—importantly, **without losing or stranding their funds** (unlike direct calldata replay on `AgentOSRouter`).
+2. **Direct Deposit Bypass:** Because quotes are addressed to the end user for `netAmount`, an advanced user who extracts `(orderId, netAmount)` from the DEX API and calls `RelayDepository` or `AcrossStore` directly can skip the `5 bps` fee—importantly, **without losing or stranding their funds** (unlike direct calldata replay on `AgentOSRouter`).
 
 ---
 
@@ -313,7 +313,7 @@ Below is the complete catalog of conditions under which `AgentOSBridge.bridge()`
 
 ## 5. Pre-Deployment & Integration Checklist
 
-1. **Gateway (`agentos-dex-api`) Enforcement:**
+1. **Gateway (DEX API) Enforcement:**
    - Set `BridgeParams.deadline <= quoteDepositDeadline - safetyBuffer` (**[LOW-01]**).
    - Assert `refundTo == userAddress` (Relay) and `origin.depositor == userAddress` (Across), never `address(AgentOSBridge)` (**[INFO-01]**).
    - Never reuse an `orderId` across wallets; check `AcrossStore.storedFunding(orderId, token) == 0` when simulating `"across"` quotes (**[LOW-03]**).
