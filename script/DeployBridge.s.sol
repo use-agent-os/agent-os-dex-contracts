@@ -39,9 +39,12 @@ contract DeployBridge is Script {
     /// Relay's Depository: what `POST /quote/v2` names as the deposit target
     /// with `explicitDeposit: true`. Same address on all three chains.
     address internal constant RELAY_DEPOSITORY = 0x4cD00E387622C35bDDB9b4c962C136462338BC31;
-    /// Across's escrow: what `POST /v1/quotes` names as the target of its
-    /// `prefunded-store` transaction. Same address on all three chains.
-    address internal constant ACROSS_STORE = 0x794dBdbDBFd3f8A3b887F4513bf5FF29edD04a94;
+    /// Across V5's deposit contract (`PrefundedAdapter`): the target of the
+    /// `prefunded-store` transaction in `POST /v1/quotes`. Same address on all
+    /// three chains. Across redeploys it from time to time, and a source id is
+    /// written once, so each new address goes in under a new id: `across` was
+    /// 0x794dBdbDBFd3f8A3b887F4513bf5FF29edD04a94.
+    address internal constant ACROSS_STORE = 0xC3C54DEB984E847949CB0400e0baDA8103e1F069;
 
     function run() external returns (AgentOSBridge bridge) {
         address owner = vm.envAddress("AGGREGATOR_OWNER");
@@ -56,7 +59,7 @@ contract DeployBridge is Script {
         // A wrong address here is a source that can never work, and a source
         // id cannot be reused once it is taken.
         require(RELAY_DEPOSITORY.code.length != 0, "Relay Depository has no code on this chain");
-        require(ACROSS_STORE.code.length != 0, "Across escrow has no code on this chain");
+        require(ACROSS_STORE.code.length != 0, "Across deposit contract has no code on this chain");
 
         address predicted = vm.computeCreate2Address(
             SALT,
@@ -75,7 +78,7 @@ contract DeployBridge is Script {
         }
 
         _addSourceOnce(bridge, "relay", RELAY_DEPOSITORY, AgentOSBridge.SourceKind.RelayDepository);
-        _addSourceOnce(bridge, "across", ACROSS_STORE, AgentOSBridge.SourceKind.AcrossStore);
+        _addSourceOnce(bridge, "across-v5", ACROSS_STORE, AgentOSBridge.SourceKind.AcrossStore);
 
         vm.stopBroadcast();
 

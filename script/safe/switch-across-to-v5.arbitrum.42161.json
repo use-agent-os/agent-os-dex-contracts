@@ -1,0 +1,65 @@
+{
+  "version": "1.0",
+  "chainId": "42161",
+  "createdAt": 1798602638334,
+  "meta": {
+    "name": "AgentOS Bridge: move Across to its V5 deposit contract (Arbitrum One)",
+    "description": "On AgentOSBridge on Arbitrum One: registers the across-v5 source (Across PrefundedAdapter 0xC3C54DEB984E847949CB0400e0baDA8103e1F069) and disables the across source, whose contract Across no longer quotes. A source id is written once and can never be edited or reused.",
+    "txBuilderVersion": "1.18.0",
+    "createdFromSafeAddress": "0xA14c94Ff5dd3C5c645c9c32c12b512C17579334D",
+    "createdFromOwnerAddress": "",
+    "checksum": "0x36b082ecd39ffb684e59c2f07dcfe19289a2f62af1f15e0db8f3ef95a9b7ea52"
+  },
+  "transactions": [
+    {
+      "to": "0xe7b13ae215b1aa7b5F42ac0cAFAffdD54441bc20",
+      "value": "0",
+      "data": "0x46ab5dbc6163726f73732d76350000000000000000000000000000000000000000000000000000000000000000000000c3c54deb984e847949cb0400e0bada8103e1f0690000000000000000000000000000000000000000000000000000000000000002",
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "id",
+            "type": "bytes32"
+          },
+          {
+            "internalType": "address",
+            "name": "target",
+            "type": "address"
+          },
+          {
+            "internalType": "enum AgentOSBridge.SourceKind",
+            "name": "kind",
+            "type": "uint8"
+          }
+        ],
+        "name": "addSource",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "id": "0x6163726f73732d76350000000000000000000000000000000000000000000000",
+        "target": "0xC3C54DEB984E847949CB0400e0baDA8103e1F069",
+        "kind": "2"
+      }
+    },
+    {
+      "to": "0xe7b13ae215b1aa7b5F42ac0cAFAffdD54441bc20",
+      "value": "0",
+      "data": "0x1d48ce806163726f73730000000000000000000000000000000000000000000000000000",
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "bytes32",
+            "name": "id",
+            "type": "bytes32"
+          }
+        ],
+        "name": "disableSource",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "id": "0x6163726f73730000000000000000000000000000000000000000000000000000"
+      }
+    }
+  ]
+}
