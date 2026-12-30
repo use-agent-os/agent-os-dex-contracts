@@ -34,9 +34,9 @@ abstract contract BridgeForkTest is Test {
     address internal constant NATIVE = 0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE;
     /// Same address on Base, Robinhood Chain and Arbitrum One.
     address internal constant RELAY_DEPOSITORY = 0x4cD00E387622C35bDDB9b4c962C136462338BC31;
-    address internal constant ACROSS_STORE = 0x794dBdbDBFd3f8A3b887F4513bf5FF29edD04a94;
+    address internal constant ACROSS_STORE = 0xC3C54DEB984E847949CB0400e0baDA8103e1F069;
     bytes32 internal constant RELAY = "relay";
-    bytes32 internal constant ACROSS = "across";
+    bytes32 internal constant ACROSS = "across-v5";
     bytes32 internal constant ORDER = keccak256("agentos.bridge.fork-test.order");
     uint16 internal constant FEE_BPS = 5;
 

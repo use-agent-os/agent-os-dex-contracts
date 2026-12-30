@@ -175,12 +175,30 @@ separate contract from the Router and shares no state with it.
 | Source id | Bridge contract (same address on all three chains) | Call the Bridge makes |
 |---|---|---|
 | `relay` | Relay Depository `0x4cD00E387622C35bDDB9b4c962C136462338BC31` | `depositErc20(msg.sender, token, net, orderId)` or `depositNative{value: net}(msg.sender, orderId)` |
-| `across` | Across escrow `0x794dBdbDBFd3f8A3b887F4513bf5FF29edD04a94` | `store(orderId, token, net)` or `store{value: net}(orderId, address(0), 0)` |
+| `across-v5` | Across V5 `PrefundedAdapter` `0xC3C54DEB984E847949CB0400e0baDA8103e1F069` | `store(orderId, token, net)` or `store{value: net}(orderId, address(0), 0)` |
 
-Both are what the bridges' own APIs named on 2026-11-22: the Depository is the
-deposit target of Relay's `POST /quote/v2` asked with `explicitDeposit: true`,
-the escrow is the target of the `prefunded-store` transaction of Across's
-`POST /v1/quotes`.
+The Depository is the deposit target of Relay's `POST /quote/v2` asked with
+`explicitDeposit: true`, as named on 2026-11-22. The `PrefundedAdapter` is the
+target of the `prefunded-store` transaction of Across's `POST /v1/quotes`, as
+listed at docs.across.to/introduction/contracts on 2026-12-30.
+
+Across redeploys that contract and says so in its docs, and a source id is
+written once, so a new address is a new id. The Bridge was deployed with
+`across` pointing at `0x794dBdbDBFd3f8A3b887F4513bf5FF29edD04a94`, which Across
+has since replaced. Both are verified `PrefundedAdapter`s bound to the same
+Across Gateway (`0x998d7c178A1F9607b47eA3A8e22426451b3ce707`), and `store` has the
+same signature on both, so the Bridge itself does not change.
+`script/safe/switch-across-to-v5.*.json` is the Safe Transaction Builder batch
+for each chain that registers `across-v5` and disables `across`. The gateway
+must not encode `across-v5` before all three have been executed. To read it back
+(expect the address above, `2`, `1`; and status `3` for `across`):
+
+```bash
+for id in across-v5 across; do
+  cast call 0xe7b13ae215b1aa7b5F42ac0cAFAffdD54441bc20 "getSource(bytes32)(address,uint8,uint8)" \
+    $(cast format-bytes32-string $id) --rpc-url $RPC_URL_8453
+done
+```
 
 How it differs from the Router:
 
@@ -255,7 +273,7 @@ same address on all three chains. That address is a hash of the bytecode, so it
 changes with any change to `AgentOSBridge.sol` or to `foundry.toml`.
 
 Add `--broadcast --account <keystore>` to send. The script deploys the Bridge
-and registers `relay` and `across`; it refuses any chain other than the three
+and registers `relay` and `across-v5`; it refuses any chain other than the three
 above, where the source addresses were not checked. Then verify
 (`src/AgentOSBridge.sol:AgentOSBridge`, constructor arguments
 `f(address,address,uint16)`), hand ownership to the Safe, and set
