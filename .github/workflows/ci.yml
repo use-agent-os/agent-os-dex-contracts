@@ -52,6 +52,8 @@ jobs:
           FOUNDRY_PROFILE: fork
           FORK_RPC_8453: ${{ secrets.FORK_RPC_8453 }}
           FORK_RPC_4663: ${{ secrets.FORK_RPC_4663 }}
+          # Falls back to the public endpoint; without an RPC a chain's tests skip.
+          FORK_RPC_42161: ${{ secrets.FORK_RPC_42161 || 'https://arb1.arbitrum.io/rpc' }}
           # Without it the Uniswap fork tests skip.
           UNISWAP_API_KEY: ${{ secrets.UNISWAP_API_KEY }}
           # Without all three the OKX fork tests skip.

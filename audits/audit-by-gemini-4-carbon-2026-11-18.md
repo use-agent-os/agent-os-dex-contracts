@@ -19,14 +19,14 @@ Overall, **the codebase demonstrates high engineering quality, strong security i
 
 ### Direct Answers to Key Audit Questions
 
-#### 1. Is the contract architecture secure? (`Có đảm bảo security không?`)
+#### 1. Is the contract architecture secure?
 **Yes — the core security architecture is strong and production-grade**, provided the off-chain gateway and operational procedures follow the documented source-registration rules:
 - **Strict Approval Isolation:** Users only ever approve `AgentOSRouter`. `AgentOSRouter` never executes arbitrary external calldata, has no `delegatecall`, and only invokes `safeTransferFrom(msg.sender, ...)` on user-specified tokens. All untrusted aggregator calldata runs inside `AgentOSExecutor`, which holds **zero** standing user approvals and resets all per-swap ERC-20 allowances back to `0` before returning.
 - **No Upgradeability Risk:** All three contracts are immutable (no proxies), ownership uses `Ownable2Step` with `renounceOwnership()` disabled, fees are bounded by an immutable constant `MAX_FEE_BPS = 100` (1%), and transient-storage reentrancy locks (`ReentrancyGuardTransient`) protect all state-changing swap and rescue entry points.
 - **Hardened Source Registry & Guardian Separation (Verified at `9c7ce15`):** Both `callTo` and non-zero `approveTo` targets are validated on registration (`_isUsableTarget`). A compromised `guardian` hot key can pause swaps or temporarily `disableSource(id)`, which `owner` can safely undo via `enableSource(id)` without altering the source's immutable `(callTo, approveTo, selectors)` binding; permanent `removeSource(id)` is restricted strictly to `owner`.
 - **Actual Balance-Delta Verification:** Output slippage (`minAmountOut`) is verified directly against the recipient's actual post-swap balance delta (`_balanceOf(tokenOut, recipient) - recipientBefore`), rather than trusting return values from `AgentOSExecutor` or external DEX aggregators.
 
-#### 2. Can funds be lost or hacked? (`Có khả năng bị mất tiền hay bị hack không?`)
+#### 2. Can funds be lost or hacked?
 **No external attacker can drain user wallets, standing ERC-20 approvals, or stray funds held by `AgentOSExecutor`**, even under hostile calldata or a compromised admin key:
 - **Standing Approvals Are Safe Even If `owner` Is Compromised:** Even in a worst-case scenario where the `owner` key is compromised, the attacker **cannot** pull tokens from users who granted `type(uint256).max` approvals to `AgentOSRouter`, **cannot** raise fees above `1%`, and **cannot** overwrite existing source IDs (`"0x"`, `"wrap"`).
 - **Stray Balances on `AgentOSExecutor` Cannot Be Swept:** `AgentOSExecutor` tracks `inFloor` and `outBefore` balance snapshots and wraps `WETH9.withdraw` inside `AgentOSWrapAdapter` (requiring `transferFrom` allowance). Stray tokens or native coins sent to `AgentOSExecutor` cannot be extracted by swappers or MEV bots and can be recovered by `owner` via `rescue()`.
@@ -37,7 +37,7 @@ Overall, **the codebase demonstrates high engineering quality, strong security i
   4. **Upfront Fee on Partial Fills:** Protocol fees are charged on the gross `amountIn` and are not refunded proportionally if the aggregator only partially consumes the input (see **[LOW-04]**).
   5. **Future Misconfigured Sources:** If `owner` ever violates the source-registration rules by whitelisting a selector that spends its caller's balance without an allowance (e.g., raw `WETH9.withdraw`, `ERC20.transfer`, or `ERC4626.redeem`), stray balances on `AgentOSExecutor` in tokens *other* than `tokenIn` could be extracted.
 
-#### 3. Under what conditions will transactions revert? (`Có trường hợp nào bị revert không?`)
+#### 3. Under what conditions will transactions revert?
 **Yes — beyond normal slippage and deadline checks, there are several non-obvious token, smart-account, and admin interaction cases that will cause swaps to revert.** Section **4 (Comprehensive Revert Matrix)** catalogs all **24 specific revert scenarios**, most notably:
 - **Share-based rebasing tokens (e.g., `stETH`) as `tokenIn`** reverting ~50% of the time with `InsufficientInput()` due to 1–2 wei share-rounding on `transferFrom` (**[LOW-05]**).
 - **Fee-on-transfer tokens**: Always revert as `tokenIn` (`InsufficientInput()`), and suffer **double transfer tax** as `tokenOut` (`Source -> Executor -> recipient`), reverting with `InsufficientOutput()` unless off-chain slippage accounts for two hops.

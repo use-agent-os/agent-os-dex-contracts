@@ -3,39 +3,47 @@
 The on-chain layer of the AgentOS DEX gateway: users call **AgentOSRouter**,
 the Router takes the AgentOS fee in the sell token, and **AgentOSExecutor**
 runs an aggregator's calldata (0x first; more can be added without a
-redeploy).
+redeploy). **AgentOSBridge** does the same for bridging, as a separate
+contract.
 
 The AgentOS DEX gateway quotes the aggregators with the Executor as taker and
 recipient, and hands users a transaction that calls the Router. This README
 covers what you need to work on the contracts themselves.
 
-**Deployed on Base, Robinhood Chain and Arbitrum One. Not audited.**
+**Deployed on Base, Robinhood Chain and Arbitrum One. No formal third-party
+audit.** The reports in [`audits/`](audits/README.md) are reviews written by AI
+models. To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Deployments
 
-Deployed with `script/Deploy.s.sol`, on Base and Robinhood Chain on 2026-11-18
-and on Arbitrum One on 2026-11-22; every contract is verified on Etherscan. The
-Router and Executor sit at the same address on every chain.
+The Router, Executor and wrap adapter were deployed with `script/Deploy.s.sol`,
+on Base and Robinhood Chain on 2026-11-18 and on Arbitrum One on 2026-11-22. The
+Bridge was deployed with `script/DeployBridge.s.sol` on all three chains on
+2026-11-22. Every contract is verified on Etherscan. The Router, Executor and
+Bridge each sit at the same address on every chain.
 
 | Contract | Base (8453) | Robinhood Chain (4663) | Arbitrum One (42161) |
 |---|---|---|---|
 | `AgentOSRouter` (`AGGREGATOR_ROUTER`) | [`0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c`](https://basescan.org/address/0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c) | [`0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c`](https://robin.etherscan.io/address/0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c) | [`0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c`](https://arbiscan.io/address/0x4Cf93bac8920b1EFc92B0d2C84dcbE56802E530c) |
 | `AgentOSExecutor` (`AGGREGATOR_EXECUTOR`) | [`0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6`](https://basescan.org/address/0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6) | [`0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6`](https://robin.etherscan.io/address/0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6) | [`0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6`](https://arbiscan.io/address/0x5118B3959192a6f79B05c8b2A50b58B0DA192FA6) |
 | `AgentOSWrapAdapter` | [`0x46b4f62A68F2Ee289215735F19d4f0e09802Cf66`](https://basescan.org/address/0x46b4f62A68F2Ee289215735F19d4f0e09802Cf66) | [`0x4695326b3B2012b0BBF50843D97F1D5A325A912d`](https://robin.etherscan.io/address/0x4695326b3B2012b0BBF50843D97F1D5A325A912d) | [`0xf11543B7EE487FC13327cBE7a4bA0b7204Af26fE`](https://arbiscan.io/address/0xf11543B7EE487FC13327cBE7a4bA0b7204Af26fE) |
+| `AgentOSBridge` (`AGGREGATOR_BRIDGE`) | [`0xe7b13ae215b1aa7b5F42ac0cAFAffdD54441bc20`](https://basescan.org/address/0xe7b13ae215b1aa7b5F42ac0cAFAffdD54441bc20) | [`0xe7b13ae215b1aa7b5F42ac0cAFAffdD54441bc20`](https://robin.etherscan.io/address/0xe7b13ae215b1aa7b5F42ac0cAFAffdD54441bc20) | [`0xe7b13ae215b1aa7b5F42ac0cAFAffdD54441bc20`](https://arbiscan.io/address/0xe7b13ae215b1aa7b5F42ac0cAFAffdD54441bc20) |
 
-Configuration at deploy, the same on every chain:
+Configuration, the same on every chain:
 
 | Setting | Value |
 |---|---|
 | Owner | Safe `0xA14c94Ff5dd3C5c645c9c32c12b512C17579334D` (2 of 3) |
 | Fee recipient | `0xdB79578522d2397341954831911b71712136282c` |
-| Fee | 20 bps |
-| Guardian | not set |
-| Sources | `0x` → AllowanceHolder `0x0000000000001fF3684f28c67538d4D072C22734`; `wrap` → that chain's `AgentOSWrapAdapter`; `uniswap` and `uniswap-native`, added 2026-11-20 (see [Uniswap](#uniswap)); `okx`, added 2026-11-22 (see [OKX](#okx)). On Arbitrum One all five were registered on 2026-11-22 |
+| Fee | Router 20 bps, Bridge 5 bps |
+| Guardian | not set, on the Router or the Bridge |
+| Router sources | `0x` → AllowanceHolder `0x0000000000001fF3684f28c67538d4D072C22734`; `wrap` → that chain's `AgentOSWrapAdapter`; `uniswap` and `uniswap-native`, added 2026-11-20 (see [Uniswap](#uniswap)); `okx`, added 2026-11-22 (see [OKX](#okx)). On Arbitrum One all five were registered on 2026-11-22 |
+| Bridge sources | `relay` and `across`, registered at deploy; `across-v5` is not registered yet (see [Bridge](#bridge)) |
 
 The constructor arguments the CREATE2 addresses are built from were the
 deployer `0x335d21a7627Ee4752E66F9b8f7BD49be102C82d8` as initial owner, the fee
-recipient above and 20 bps. A redeploy with other values lands elsewhere.
+recipient above and 20 bps (5 bps for the Bridge). A redeploy with other values
+lands elsewhere.
 
 ## Contracts
 
@@ -169,16 +177,21 @@ routers; whether it moves these addresses is not known yet.
 
 `src/AgentOSBridge.sol` is the same idea for bridging: users approve and call
 it, it takes the AgentOS fee out of the token and deposits the rest into a
-bridge on the caller's behalf. **Not deployed yet. Not audited.** It is a
-separate contract from the Router and shares no state with it.
+bridge on the caller's behalf. It is a separate contract from the Router and
+shares no state with it. It is live on all three chains (see
+[Deployments](#deployments)) and, like the Router, has had no formal third-party
+audit.
 
-| Source id | Bridge contract (same address on all three chains) | Call the Bridge makes |
-|---|---|---|
-| `relay` | Relay Depository `0x4cD00E387622C35bDDB9b4c962C136462338BC31` | `depositErc20(msg.sender, token, net, orderId)` or `depositNative{value: net}(msg.sender, orderId)` |
-| `across-v5` | Across V5 `PrefundedAdapter` `0xC3C54DEB984E847949CB0400e0baDA8103e1F069` | `store(orderId, token, net)` or `store{value: net}(orderId, address(0), 0)` |
+| Source id | Status on-chain | Bridge contract (same address on all three chains) | Call the Bridge makes |
+|---|---|---|---|
+| `relay` | active | Relay Depository `0x4cD00E387622C35bDDB9b4c962C136462338BC31` | `depositErc20(msg.sender, token, net, orderId)` or `depositNative{value: net}(msg.sender, orderId)` |
+| `across` | active, to be disabled by the batch below | Across `PrefundedAdapter` `0x794dBdbDBFd3f8A3b887F4513bf5FF29edD04a94`, since replaced by Across | the same as `across-v5` |
+| `across-v5` | **not registered yet** | Across V5 `PrefundedAdapter` `0xC3C54DEB984E847949CB0400e0baDA8103e1F069` | `store(orderId, token, net)` or `store{value: net}(orderId, address(0), 0)` |
+
+The status column was read from all three chains on 2026-12-31.
 
 The Depository is the deposit target of Relay's `POST /quote/v2` asked with
-`explicitDeposit: true`, as named on 2026-11-22. The `PrefundedAdapter` is the
+`explicitDeposit: true`, as named on 2026-11-22. The V5 `PrefundedAdapter` is the
 target of the `prefunded-store` transaction of Across's `POST /v1/quotes`, as
 listed at docs.across.to/introduction/contracts on 2026-12-30.
 
@@ -189,9 +202,10 @@ has since replaced. Both are verified `PrefundedAdapter`s bound to the same
 Across Gateway (`0x998d7c178A1F9607b47eA3A8e22426451b3ce707`), and `store` has the
 same signature on both, so the Bridge itself does not change.
 `script/safe/switch-across-to-v5.*.json` is the Safe Transaction Builder batch
-for each chain that registers `across-v5` and disables `across`. The gateway
-must not encode `across-v5` before all three have been executed. To read it back
-(expect the address above, `2`, `1`; and status `3` for `across`):
+for each chain that registers `across-v5` and disables `across`. **None of the
+three has been executed yet**, and the gateway must not encode `across-v5` before
+all of them have been. To read it back once they have (expect the V5 address,
+`2`, `1`; and status `3` for `across`):
 
 ```bash
 for id in across-v5 across; do
@@ -268,9 +282,10 @@ AGGREGATOR_OWNER=<deployer EOA> AGGREGATOR_FEE_RECIPIENT=<address> \
 
 `BRIDGE_FEE_BPS` is optional and defaults to 5. With the deployer
 `0x335d21a7627Ee4752E66F9b8f7BD49be102C82d8`, the fee recipient
-`0xdB79578522d2397341954831911b71712136282c` and 5 bps, the dry run prints the
-same address on all three chains. That address is a hash of the bytecode, so it
-changes with any change to `AgentOSBridge.sol` or to `foundry.toml`.
+`0xdB79578522d2397341954831911b71712136282c` and 5 bps, it lands on
+`0xe7b13ae215b1aa7b5F42ac0cAFAffdD54441bc20`, the live address, on all three
+chains. That address is a hash of the bytecode, so it changes with any change to
+`AgentOSBridge.sol` or to `foundry.toml`.
 
 Add `--broadcast --account <keystore>` to send. The script deploys the Bridge
 and registers `relay` and `across-v5`; it refuses any chain other than the three
